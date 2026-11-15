@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { formatCurrencyInput, parseCurrencyInput } from "../../utils/currencyInput";
 import { getTodayIsoInAppTimeZone } from "../../utils/dateOnlyStatus";
 import { FinancialAccountSelect, useFinancialAccounts } from "./FinancialAccountSelect";
@@ -270,8 +271,8 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
 
 export function FinancialStatementPanel({ compact = false }: { compact?: boolean }) {
   const { accounts } = useFinancialAccounts();
-  const statementListRef = useRef<HTMLDivElement>(null);
-  const previousPageRef = useRef(1);
+  const paginationRef = useRef<HTMLDivElement>(null);
+  const paginationTopRef = useRef<number | null>(null);
   const [movements, setMovements] = useState<Movement[]>([]);
   const [filter, setFilter] = useState<number | null>(null);
   const [startDate, setStartDate] = useState(() => daysBefore(todayInBrazil(), 29));
@@ -344,13 +345,6 @@ export function FinancialStatementPanel({ compact = false }: { compact?: boolean
   };
 
   useEffect(() => {
-    if (previousPageRef.current === page) return;
-
-    previousPageRef.current = page;
-    statementListRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
-  }, [page]);
-
-  useEffect(() => {
     const controller = new AbortController();
     const loadMovements = async () => {
       setLoadingMovements(true);
@@ -394,6 +388,18 @@ export function FinancialStatementPanel({ compact = false }: { compact?: boolean
     return () => controller.abort();
   }, [compact, filter, page, startDate, endDate, type, category, search]);
 
+  useLayoutEffect(() => {
+    if (loadingMovements || paginationTopRef.current === null) return;
+
+    const paginationElement = paginationRef.current;
+    if (paginationElement) {
+      const currentTop = paginationElement.getBoundingClientRect().top;
+      window.scrollBy({ top: currentTop - paginationTopRef.current, behavior: "auto" });
+    }
+
+    paginationTopRef.current = null;
+  }, [loadingMovements, movements]);
+
   const movementsByDate = Array.from(
     movements.reduce((groups, row) => {
       const rows = groups.get(row.date) ?? [];
@@ -402,8 +408,12 @@ export function FinancialStatementPanel({ compact = false }: { compact?: boolean
       return groups;
     }, new Map<string, Movement[]>()),
   );
-
   const resetPage = () => setPage(1);
+  const changePage = (nextPage: number) => {
+    if (loadingMovements || nextPage === page || nextPage < 1 || nextPage > totalPages) return;
+    paginationTopRef.current = paginationRef.current?.getBoundingClientRect().top ?? null;
+    setPage(nextPage);
+  };
   const clearFilters = () => {
     setFilter(null); setStartDate(""); setEndDate(""); setType(""); setCategory(""); setSearchInput(""); setSearch(""); resetPage();
   };
@@ -438,7 +448,7 @@ export function FinancialStatementPanel({ compact = false }: { compact?: boolean
     </div>
     <button type="button" className="mt-3 text-xs font-semibold text-blue-700 hover:underline" onClick={clearFilters}>Limpar filtros</button>
     <div className="mt-5 grid gap-3 sm:grid-cols-3">{[["Entradas", summary.income, "text-emerald-700"], ["Saídas", summary.expense, "text-rose-700"], ["Saldo do período", summary.income - summary.expense, "text-slate-900"]].map(([label, value, color]) => <div key={String(label)} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-xs text-slate-500">{label}</p><p className={`mt-1 text-lg font-bold ${color}`}>{money(Number(value))}</p></div>)}</div>
-    <div ref={statementListRef} className="mt-5 scroll-mt-24 space-y-6">
+    <div aria-busy={loadingMovements} className="mt-5 space-y-6">
       {movementsByDate.map(([movementDate, rows], groupIndex) => {
         const dailyTotal = rows.reduce((total, row) => total + (row.type === "income" ? row.amount : -row.amount), 0);
         const dateHeaderClass = statementDateHeaderClasses[groupIndex % statementDateHeaderClasses.length];
@@ -465,7 +475,7 @@ export function FinancialStatementPanel({ compact = false }: { compact?: boolean
         </div>)}</div>
       </div>;
       })}
-      {loadingMovements ? <p role="status" className="py-6 text-center text-sm text-slate-500">Carregando extrato...</p> : null}
+      {loadingMovements && movements.length === 0 ? <p role="status" className="py-6 text-center text-sm text-slate-500">Carregando extrato...</p> : null}
       {!loadingMovements && movementsError ? <p role="alert" className="py-6 text-center text-sm text-rose-600">{movementsError}</p> : null}
       {!loadingMovements && !movementsError && movementsByDate.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">Nenhum movimento encontrado.</p> : null}
     </div>
@@ -473,10 +483,28 @@ export function FinancialStatementPanel({ compact = false }: { compact?: boolean
       <p className="text-sm text-slate-500">
         Mostrando {(page - 1) * STATEMENT_PAGE_SIZE + 1}–{Math.min(page * STATEMENT_PAGE_SIZE, totalMovements)} de {totalMovements}
       </p>
-      <div className="flex items-center gap-2">
-        <button type="button" className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40" disabled={loadingMovements || page <= 1} onClick={() => setPage((current) => Math.max(1, current - 1))}>Anterior</button>
-        <span className="min-w-24 text-center text-sm font-medium text-slate-600">Página {page} de {totalPages}</span>
-        <button type="button" className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-semibold text-slate-700 disabled:cursor-not-allowed disabled:opacity-40" disabled={loadingMovements || page >= totalPages} onClick={() => setPage((current) => current + 1)}>Próxima</button>
+      <div ref={paginationRef} className="flex items-center justify-end gap-3">
+        <button
+          type="button"
+          aria-label="Página anterior"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+          disabled={loadingMovements || page <= 1}
+          onClick={() => changePage(page - 1)}
+        >
+          <ChevronLeft aria-hidden="true" className="h-5 w-5" />
+        </button>
+        <span aria-live="polite" className="whitespace-nowrap text-sm font-medium text-slate-600">
+          Página <span className="font-semibold text-slate-800">{page}</span> de {totalPages}
+        </span>
+        <button
+          type="button"
+          aria-label="Próxima página"
+          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+          disabled={loadingMovements || page >= totalPages}
+          onClick={() => changePage(page + 1)}
+        >
+          <ChevronRight aria-hidden="true" className="h-5 w-5" />
+        </button>
       </div>
     </nav> : null}
     <ModalBase
