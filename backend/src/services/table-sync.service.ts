@@ -307,21 +307,37 @@ export async function getTableData(tableName: TableName, ownerUserId: number) {
   const rows = await prisma.installment.findMany({
     where: { ownerUserId },
     orderBy: { id: "asc" },
+    include: {
+      payments: {
+        where: { ownerUserId },
+        select: { amount: true },
+      },
+    },
   });
-  return rows.map((row) => ({
-    id: row.id,
-    loan_id: row.loanId,
-    debtor_id: row.clientId,
-    installment_number: row.installmentNumber,
-    due_date: toIsoDate(row.dueDate),
-    payment_date: toIsoDate(row.paymentDate),
-    amount: toSafeNumber(row.amount),
-    principal_amount: row.principalAmount ? toSafeNumber(row.principalAmount) : null,
-    interest_amount: row.interestAmount ? toSafeNumber(row.interestAmount) : null,
-    status: mapInstallmentStatusToUi(row.status),
-    payment_method: row.paymentMethod ? mapPaymentMethodToUi(row.paymentMethod) : null,
-    notes: row.notes,
-  }));
+  return rows.map((row) => {
+    const amountCents = Math.round(toSafeNumber(row.amount) * 100);
+    const paidCents = row.payments.reduce(
+      (sum, payment) => sum + Math.round(toSafeNumber(payment.amount) * 100),
+      0,
+    );
+
+    return {
+      id: row.id,
+      loan_id: row.loanId,
+      debtor_id: row.clientId,
+      installment_number: row.installmentNumber,
+      due_date: toIsoDate(row.dueDate),
+      payment_date: toIsoDate(row.paymentDate),
+      amount: amountCents / 100,
+      paid_amount: paidCents / 100,
+      outstanding_amount: Math.max(amountCents - paidCents, 0) / 100,
+      principal_amount: row.principalAmount ? toSafeNumber(row.principalAmount) : null,
+      interest_amount: row.interestAmount ? toSafeNumber(row.interestAmount) : null,
+      status: mapInstallmentStatusToUi(row.status),
+      payment_method: row.paymentMethod ? mapPaymentMethodToUi(row.paymentMethod) : null,
+      notes: row.notes,
+    };
+  });
 }
 
 export async function replaceTableData(tableName: TableName, rawRows: unknown[], ownerUserId: number) {

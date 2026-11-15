@@ -5,7 +5,7 @@ import { X } from "lucide-react";
 import { useGlobalScrollLock } from "./useGlobalScrollLock";
 
 const modalButtonBaseClass =
-  "inline-flex h-11 w-full shrink-0 items-center justify-center whitespace-nowrap rounded-xl border px-4 py-2 text-center text-sm leading-none transition-all active:translate-y-px active:scale-[0.98] disabled:opacity-50 sm:w-[160px]";
+  "inline-flex h-11 w-full shrink-0 items-center justify-center whitespace-nowrap rounded-xl border px-4 py-2 text-center text-sm leading-none transition-all active:translate-y-px active:scale-[0.98] disabled:opacity-50 sm:w-auto sm:min-w-[160px]";
 
 interface ModalBaseProps {
   open: boolean;

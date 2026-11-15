@@ -95,6 +95,17 @@ export function computeOutstandingAmount(installmentAmount: number, paidAmount: 
   return Math.max(installmentAmount - paidAmount, 0);
 }
 
+export function computePaidAmountAtReference(
+  payments: Array<{ amount: number; paymentDateIso: string }>,
+  asOfIso: string,
+): number {
+  const paidCents = payments.reduce((sum, payment) => {
+    if (payment.paymentDateIso > asOfIso || !Number.isFinite(payment.amount) || payment.amount <= 0) return sum;
+    return sum + Math.round(payment.amount * 100);
+  }, 0);
+  return paidCents / 100;
+}
+
 export function computePortfolioRates(input: {
   realizedProfit: number;
   totalOriginated: number;

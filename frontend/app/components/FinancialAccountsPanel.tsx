@@ -6,6 +6,7 @@ import { formatCurrencyInput, parseCurrencyInput } from "../../utils/currencyInp
 import { getTodayIsoInAppTimeZone } from "../../utils/dateOnlyStatus";
 import { FinancialAccountSelect, useFinancialAccounts } from "./FinancialAccountSelect";
 import { ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass } from "./ModalBase";
+import { useToast } from "./ToastProvider";
 
 type Movement = { id: string; financialAccountId: number; type: "income" | "expense"; amount: number; category: string; date: string; createdAt: string; description: string; displayDescription?: string; status: string };
 type MovementPage = { data: Movement[]; summary?: { income: number; expense: number }; pagination: { page: number; pageSize: number; total: number; totalPages: number } };
@@ -80,6 +81,7 @@ const getAccountGridColumnClass = (accountCount: number) => {
 };
 
 export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChanged?: () => void }) {
+  const toast = useToast();
   const { accounts, refresh } = useFinancialAccounts();
   const [mode, setMode] = useState<"" | "account" | "transfer" | "delete">("");
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -93,17 +95,32 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
   const [transferKey, setTransferKey] = useState("");
+  const [archivedOpen, setArchivedOpen] = useState(false);
+  const [updatingArchiveId, setUpdatingArchiveId] = useState<number | null>(null);
+  const activeAccounts = accounts.filter((account) => !account.archived);
+  const archivedAccounts = accounts.filter((account) => account.archived);
   const send = async (url: string, method: string, body: object) => {
     const response = await fetch(url, { method, credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const result = await response.json().catch(() => null);
     if (!response.ok) throw new Error(result?.message || "Não foi possível concluir a operação.");
     return result;
   };
+  const refreshAfterMutation = async () => {
+    try {
+      await refresh();
+      return true;
+    } catch {
+      toast.error("A operação foi concluída, mas não foi possível atualizar as contas. Recarregue a página.", "Falha ao atualizar contas");
+      return false;
+    }
+  };
   const saveAccount = async () => {
     setSaving(true); setMessage("");
     try {
       await send(editingId ? `/api/financial-accounts/${editingId}` : "/api/financial-accounts", editingId ? "PATCH" : "POST", { name, color, description: description || null });
-      setMode(""); await refresh();
+      setMode("");
+      toast.success(editingId ? "Conta atualizada com sucesso." : "Conta criada com sucesso.");
+      await refreshAfterMutation();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Erro ao salvar."); }
     finally { setSaving(false); }
   };
@@ -120,7 +137,10 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
     setSaving(true); setMessage("");
     try {
       await send("/api/financial-accounts/transfers", "POST", { sourceAccountId: source, destinationAccountId: destination, amount: parsedAmount, date, description, idempotencyKey: transferKey });
-      setMode(""); await refresh(); onMovementsChanged?.(); setMessage("Transferência registrada.");
+      setMode("");
+      toast.success(`${money(parsedAmount)} transferidos de ${accounts.find((account) => account.id === source)?.name ?? "conta de origem"} para ${accounts.find((account) => account.id === destination)?.name ?? "conta de destino"}.`, "Transferência concluída");
+      onMovementsChanged?.();
+      await refreshAfterMutation();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Erro ao transferir."); }
     finally { setSaving(false); }
   };
@@ -128,16 +148,34 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
     const row = accounts.find((account) => account.id === id);
     setEditingId(id); setName(row?.name ?? ""); setColor(row?.color ?? getAutomaticAccountColor(accounts.map((account) => account.color))); setDescription(row?.description ?? ""); setMode("account"); setMessage("");
   };
+  const openTransfer = () => {
+    setSource(null);
+    setDestination(null);
+    setAmount("");
+    setDate(getTodayIsoInAppTimeZone());
+    setDescription("");
+    setTransferKey(crypto.randomUUID());
+    setMessage("");
+    setMode("transfer");
+  };
   const archive = async (id: number, archived: boolean) => {
-    try { await send(`/api/financial-accounts/${id}/archive`, "PATCH", { archived }); await refresh(); }
-    catch (error) { setMessage(error instanceof Error ? error.message : "Erro ao arquivar."); }
+    setUpdatingArchiveId(id);
+    try {
+      await send(`/api/financial-accounts/${id}/archive`, "PATCH", { archived });
+      toast.success(archived ? "Conta arquivada com sucesso." : "Conta reativada com sucesso.");
+      const refreshed = await refreshAfterMutation();
+      if (!archived && archivedAccounts.length === 1 && refreshed) setArchivedOpen(false);
+    } catch (error) { toast.error(error instanceof Error ? error.message : "Erro ao atualizar conta.", "Falha ao atualizar conta"); }
+    finally { setUpdatingArchiveId(null); }
   };
   const removeAccount = async () => {
     if (!editingId) return;
     setSaving(true); setMessage("");
     try {
       await send(`/api/financial-accounts/${editingId}`, "DELETE", {});
-      setMode(""); await refresh(); setMessage("Conta excluída.");
+      setMode("");
+      toast.success("Conta excluída com sucesso.");
+      await refreshAfterMutation();
     } catch (error) { setMessage(error instanceof Error ? error.message : "Erro ao excluir."); }
     finally { setSaving(false); }
   };
@@ -152,8 +190,29 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
     && date <= getTodayIsoInAppTimeZone()
   );
   return <section className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold text-slate-900">Contas financeiras</h2><div className="flex gap-2"><button className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white" onClick={() => openAccount(null)}>Adicionar conta</button><button className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700" onClick={() => { setTransferKey(crypto.randomUUID()); setDate(getTodayIsoInAppTimeZone()); setMode("transfer"); setMessage(""); }}>Transferir</button></div></div>
-    <div className={`grid gap-3 sm:grid-cols-2 ${getAccountGridColumnClass(accounts.length)}`}>{accounts.map((row) => <div key={row.id} className="rounded-2xl border border-slate-200 p-4"><div className="flex items-center gap-2"><span className="h-3 w-3 rounded-full" style={{ backgroundColor: row.color }} /><span className="font-semibold text-slate-800">{row.name}</span>{row.archived && <span className="text-xs text-slate-500">Arquivada</span>}</div><p className="mt-2 text-2xl font-bold text-slate-950">{money(row.balance)}</p><div className="mt-3 flex gap-3 text-xs font-semibold"><button className="text-blue-700" onClick={() => openAccount(row.id)}>Editar</button><button className="text-slate-600" onClick={() => void archive(row.id, !row.archived)}>{row.archived ? "Reativar" : "Arquivar"}</button>{row.canDelete && <button className="text-red-600" onClick={() => { setEditingId(row.id); setMode("delete"); setMessage(""); }}>Excluir</button>}</div></div>)}</div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold text-slate-900">Contas financeiras</h2><div className="flex flex-wrap gap-2">{archivedAccounts.length > 0 && <button className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50" onClick={() => setArchivedOpen(true)}>Arquivadas ({archivedAccounts.length})</button>}<button className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white" onClick={() => openAccount(null)}>Adicionar conta</button><button className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700" onClick={openTransfer}>Transferir</button></div></div>
+    {activeAccounts.length > 0
+      ? <div className={`grid gap-3 sm:grid-cols-2 ${getAccountGridColumnClass(activeAccounts.length)}`}>{activeAccounts.map((row) => {
+        const hasBalance = Math.round(row.balance * 100) !== 0;
+        return <div key={row.id} className="rounded-2xl border border-slate-200 p-4"><div className="flex items-center gap-2"><span className="h-3 w-3 rounded-full" style={{ backgroundColor: row.color }} /><span className="font-semibold text-slate-800">{row.name}</span></div><p className="mt-2 text-2xl font-bold text-slate-950">{money(row.balance)}</p><div className="mt-3 flex gap-3 text-xs font-semibold"><button className="text-blue-700" onClick={() => openAccount(row.id)}>Editar</button><span title={hasBalance ? "Transfira ou ajuste o saldo antes de arquivar." : undefined}><button className="text-slate-600 disabled:cursor-not-allowed disabled:opacity-40" disabled={hasBalance || updatingArchiveId === row.id} onClick={() => void archive(row.id, true)}>{updatingArchiveId === row.id ? "Arquivando..." : "Arquivar"}</button></span>{row.canDelete && <button className="text-red-600" onClick={() => { setEditingId(row.id); setMode("delete"); setMessage(""); }}>Excluir</button>}</div></div>;
+      })}</div>
+      : <div className="rounded-2xl border border-dashed border-slate-300 px-4 py-8 text-center"><p className="text-sm font-medium text-slate-600">Nenhuma conta ativa.</p><p className="mt-1 text-xs text-slate-500">Adicione uma conta ou reative uma conta arquivada.</p></div>}
+    <ModalBase
+      open={archivedOpen}
+      onClose={() => { if (updatingArchiveId === null) setArchivedOpen(false); }}
+      title="Contas arquivadas"
+      footer={<ModalBtnGhost disabled={updatingArchiveId !== null} onClick={() => setArchivedOpen(false)}>Fechar</ModalBtnGhost>}
+    >
+      <div className="space-y-3">
+        {archivedAccounts.map((row) => <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 p-4">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: row.color }} /><span className="truncate font-semibold text-slate-800">{row.name}</span></div>
+            <p className="mt-1 text-sm font-semibold text-slate-950">{money(row.balance)}</p>
+          </div>
+          <button className="rounded-xl border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-50" disabled={updatingArchiveId !== null} onClick={() => void archive(row.id, false)}>{updatingArchiveId === row.id ? "Reativando..." : "Reativar"}</button>
+        </div>)}
+      </div>
+    </ModalBase>
     <ModalBase
       open={mode === "account"}
       onClose={() => { if (!saving) setMode(""); }}
@@ -206,7 +265,6 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
       </form>
       {mode === "transfer" && message ? <p role="alert" className="mt-3 text-sm font-medium text-red-600">{message}</p> : null}
     </ModalBase>
-    {message && mode === "" && <p role="status" className="text-sm text-slate-700">{message}</p>}
   </section>;
 }
 

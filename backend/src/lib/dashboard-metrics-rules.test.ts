@@ -4,6 +4,7 @@ import {
   applyDashboardAdjustments,
   applyDashboardLedgerTransaction,
   computeOwnerReturn,
+  computePaidAmountAtReference,
   computePortfolioRates,
   computeOutstandingAmount,
   createDashboardLedgerAccumulator,
@@ -164,6 +165,18 @@ test("parcela futura paga entra inteira no recebido do mes, com lucro apenas no 
   assert.equal(openAfter, 0);
   assert.equal(ledger.receivedThisMonth, 500);
   assert.equal(ledger.profitThisMonth, 100);
+});
+
+test("snapshot historico acumula todos os pagamentos parciais ate a data de referencia", () => {
+  const payments = [
+    { amount: 40, paymentDateIso: "2026-01-10" },
+    { amount: 20.01, paymentDateIso: "2026-02-10" },
+    { amount: 39.99, paymentDateIso: "2026-03-10" },
+  ];
+
+  assert.equal(computePaidAmountAtReference(payments, "2026-01-31"), 40);
+  assert.equal(computePaidAmountAtReference(payments, "2026-02-28"), 60.01);
+  assert.equal(computePaidAmountAtReference(payments, "2026-03-31"), 100);
 });
 
 test("desembolso de emprestimo reduz caixa sem afetar lucro", () => {

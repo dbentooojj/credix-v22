@@ -126,10 +126,41 @@ test("aceita pagamento parcial e idempotência", async () => {
   assert.equal(await prisma.payment.count({ where: { installmentId } }), 1);
 });
 
+test("expoe recebido e saldo em aberto e protege parcela com pagamento parcial", async () => {
+  const { getTableData } = require("../src/services/table-sync.service") as typeof import("../src/services/table-sync.service");
+  const payment = await prisma.payment.findFirstOrThrow({ where: { installmentId } });
+  const rows = await getTableData("installments", payment.ownerUserId);
+  const row = rows.find((item) => Number(item.id) === installmentId);
+
+  assert.ok(row);
+  assert.equal(row.amount, 100.01);
+  assert.equal(row.paid_amount, 40);
+  assert.equal(row.outstanding_amount, 60.01);
+
+  const response = await fetch(`${baseUrl}/api/payments/installments/${installmentId}`, {
+    method: "DELETE",
+    headers: { cookie },
+  });
+  assert.equal(response.status, 400);
+  assert.equal(
+    (await response.json()).message,
+    "Nao e possivel excluir uma parcela com recebimentos. Estorne os pagamentos antes de excluir.",
+  );
+  assert.equal(await prisma.payment.count({ where: { installmentId } }), 1);
+  assert.equal(await prisma.financeTransaction.count(), 1);
+});
+
 test("completa a parcela e recusa pagamento excedente", async () => {
   assert.equal((await pay(60.01)).status, 201);
   assert.equal((await prisma.installment.findUniqueOrThrow({ where: { id: installmentId } })).status, "PAGO");
   assert.equal(await prisma.payment.count({ where: { installmentId } }), 2);
   assert.equal(await prisma.financeTransaction.count(), 2);
+  const payment = await prisma.payment.findFirstOrThrow({ where: { installmentId } });
+  const { getTableData } = require("../src/services/table-sync.service") as typeof import("../src/services/table-sync.service");
+  const rows = await getTableData("installments", payment.ownerUserId);
+  const row = rows.find((item) => Number(item.id) === installmentId);
+  assert.ok(row);
+  assert.equal(row.paid_amount, 100.01);
+  assert.equal(row.outstanding_amount, 0);
   assert.equal((await pay(1)).status, 400);
 });

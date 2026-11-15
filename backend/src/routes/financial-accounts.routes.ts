@@ -60,6 +60,13 @@ router.patch("/:id/archive", async (req, res) => {
   const { archived } = z.object({ archived: z.boolean() }).parse(req.body);
   const result = await prisma.$transaction(async (tx) => {
     await lockFinancialOwner(tx, userId);
+    if (archived) {
+      const account = (await accountBalances(tx, userId)).find((row) => row.id === id);
+      if (!account) throw new AppError("Conta não encontrada.", 404);
+      if (Math.round(account.balance * 100) !== 0) {
+        throw new AppError("Transfira ou ajuste o saldo da conta antes de arquivá-la.", 409);
+      }
+    }
     return tx.financialAccount.updateMany({ where: { id, ownerUserId: userId }, data: { archived } });
   });
   if (!result.count) throw new AppError("Conta não encontrada.", 404);

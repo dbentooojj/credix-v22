@@ -109,7 +109,8 @@ As datas usam o dia da execucao em `America/Sao_Paulo`. Para uma base nova com d
 fixa, acrescente `-e SEED_DATE=2026-11-07` antes de `backend` no comando Docker.
 Para escolher outro usuario existente, use `-e SEED_USER_EMAIL=email-do-usuario`.
 Uma nova execucao nao recalcula datas nem desfaz edicoes feitas na base existente.
-Pagamentos parciais nao sao gerados, pois a API exige o valor integral da parcela.
+Pagamentos parciais nao sao gerados pela base de validacao, embora a API aceite
+varios recebimentos ate completar o valor integral da parcela.
 
 Validacao das regras de geracao:
 

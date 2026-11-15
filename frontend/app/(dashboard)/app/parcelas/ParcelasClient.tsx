@@ -20,7 +20,7 @@ import { PageHeader } from "../../../components/PageHeader";
 import { useToast } from "../../../components/ToastProvider";
 import { FinancialAccountSelect, findCashAccountId, useFinancialAccounts } from "../../../components/FinancialAccountSelect";
 import { fetchDataArray, readJsonOrThrow } from "../../../../utils/apiClient";
-import { formatCurrencyInputFromNumber } from "../../../../utils/currencyInput";
+import { formatCurrencyInput, formatCurrencyInputFromNumber, parseCurrencyInput } from "../../../../utils/currencyInput";
 import { getDateOnlyRelationToToday, getTodayIsoInAppTimeZone, toIsoDateOnly } from "../../../../utils/dateOnlyStatus";
 
 // --- TYPES ---
@@ -43,6 +43,8 @@ type Installment = {
   number?: number;
   installment_number?: number;
   amount?: number | string;
+  paid_amount?: number | string;
+  outstanding_amount?: number | string;
   due_date?: string;
   status?: string;
   payment_method?: string;
@@ -78,6 +80,12 @@ function formatCurrency(value: any) {
   }).format(Number(value || 0));
 }
 
+function isPaymentAmountWithinBalance(value: string, balance: unknown) {
+  const amount = parseCurrencyInput(value);
+  const maximum = Number(balance);
+  return Number.isFinite(amount) && amount > 0 && Number.isFinite(maximum) && amount <= maximum + 0.005;
+}
+
 function formatDate(date: Date | null) {
   if (!date) return "-";
   return new Intl.DateTimeFormat("pt-BR").format(date);
@@ -86,6 +94,7 @@ function formatDate(date: Date | null) {
 function getStatusBadge(status: string) {
   const s = String(status || "").toLowerCase();
   if (s === "pago" || s === "paid") return "bg-emerald-500/20 text-emerald-400 border-emerald-500/40";
+  if (s === "parcial") return "bg-blue-500/20 text-blue-300 border-blue-500/40";
   if (s === "pendente" || s === "pending") return "bg-amber-500/20 text-amber-400 border-amber-500/40";
   if (s === "atrasado" || s === "overdue" || s === "late") return "bg-red-500/20 text-red-400 border-red-500/40";
   return "bg-slate-500/20 text-slate-400 border-slate-500/40";
@@ -114,6 +123,7 @@ function normalizeStatusFilterParam(value: string | null) {
   const raw = String(value || "").trim().toLowerCase();
   if (!raw || raw === "all" || raw === "todos") return null;
   if (raw === "pago" || raw === "paid") return "Pago";
+  if (raw === "parcial" || raw === "partial") return "Parcial";
   if (raw === "pendente" || raw === "pending") return "Pendente";
   if (raw === "atrasado" || raw === "overdue" || raw === "late") return "Atrasado";
   return null;
@@ -210,8 +220,7 @@ export function ParcelasClient() {
   // --- Modal handlers ---
   function openPayModal(inst: any) {
     setPaymentKey(crypto.randomUUID());
-    const paid = payments.filter((payment) => Number(payment.installmentId) === Number(inst.id)).reduce((sum, payment) => sum + Number(payment.amount), 0);
-    setPayAmount(String(Math.max(0, Number(inst.amount) - paid).toFixed(2)));
+    setPayAmount(formatCurrencyInputFromNumber(inst.outstandingAmount));
     setFinancialAccountId(null);
     void refreshFinancialAccounts();
     setSelectedInst(inst);
@@ -232,9 +241,13 @@ export function ParcelasClient() {
   }
 
   async function handlePay() {
-    const parsedAmount = Number(payAmount);
+    const parsedAmount = parseCurrencyInput(payAmount);
     if (!selectedInst || !payDate || !financialAccountId || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       toast.error("Preencha valor e data válidos para registrar o pagamento.", "Dados incompletos");
+      return;
+    }
+    if (!isPaymentAmountWithinBalance(payAmount, selectedInst.outstandingAmount)) {
+      toast.error(`O valor recebido não pode ultrapassar ${formatCurrency(selectedInst.outstandingAmount)}.`, "Valor acima do saldo");
       return;
     }
     if (payDate > businessDate) {
@@ -261,7 +274,11 @@ export function ParcelasClient() {
       setShowPayModal(false);
       setSelectedInst(null);
       await fetchData();
-      toast.success("Pagamento registrado com sucesso.");
+      const fullyPaid = parsedAmount >= Number(selectedInst.outstandingAmount) - 0.005;
+      toast.success(
+        fullyPaid ? "A parcela foi quitada e o saldo em aberto chegou a zero." : "O recebimento foi abatido do saldo em aberto.",
+        fullyPaid ? "Parcela quitada" : "Pagamento parcial registrado",
+      );
     } catch (err: any) {
       const message = err instanceof Error ? err.message : "Não foi possível registrar o pagamento.";
       toast.error(message, "Falha ao registrar pagamento");
@@ -307,8 +324,18 @@ export function ParcelasClient() {
       const debtor = loan ? debtors.find((d) => sameId(d.id, loan.debtor_id)) : undefined;
       const dueDate = parseDateValue(inst.due_date);
       const amount = Number(inst.amount || 0);
+      const paymentsPaidAmount = payments
+        .filter((payment) => Number(payment.installmentId) === Number(inst.id))
+        .reduce((sum, payment) => sum + Number(payment.amount), 0);
+      const paidAmount = Number.isFinite(Number(inst.paid_amount))
+        ? Number(inst.paid_amount)
+        : paymentsPaidAmount;
+      const outstandingAmount = Number.isFinite(Number(inst.outstanding_amount))
+        ? Number(inst.outstanding_amount)
+        : Math.max(amount - paidAmount, 0);
       const rawStatus = inst.status || "";
       const uiStatus = isOverdue(inst.due_date, rawStatus) ? "Atrasado" : translateStatus(rawStatus);
+      const isPartiallyPaid = paidAmount > 0.005 && outstandingAmount > 0.005;
       const installmentNumber = inst.number ?? inst.installment_number ?? 0;
 
       return {
@@ -317,12 +344,15 @@ export function ParcelasClient() {
         debtor,
         dueDate,
         amount,
+        paidAmount,
+        outstandingAmount,
+        isPartiallyPaid,
         uiStatus,
         installmentNumber,
         searchStr: `${debtor?.name || ""} ${debtor?.phone || ""} ${inst.loan_id} ${inst.id}`.toLowerCase(),
       };
     });
-  }, [installments, loans, debtors, businessDate]);
+  }, [installments, loans, debtors, payments, businessDate]);
 
   // KPIs
   const kpis = useMemo(() => {
@@ -334,9 +364,9 @@ export function ParcelasClient() {
     return {
       receivedValue: paidThisMonth.reduce((s, payment) => s + Number(payment.amount || 0), 0),
       receivedCount: paidThisMonth.length,
-      pendingValue: pending.reduce((s, i) => s + i.amount, 0),
+      pendingValue: pending.reduce((s, i) => s + i.outstandingAmount, 0),
       pendingCount: pending.length,
-      overdueValue: overdue.reduce((s, i) => s + i.amount, 0),
+      overdueValue: overdue.reduce((s, i) => s + i.outstandingAmount, 0),
       overdueCount: overdue.length,
     };
   }, [enriched, payments, businessDate]);
@@ -358,7 +388,7 @@ export function ParcelasClient() {
     }
 
     if (statusFilter !== "Todos") {
-      result = result.filter((i) => i.uiStatus === statusFilter);
+      result = result.filter((i) => statusFilter === "Parcial" ? i.isPartiallyPaid : i.uiStatus === statusFilter);
     }
 
     if (clientFilter !== "all") {
@@ -519,6 +549,7 @@ export function ParcelasClient() {
             >
               <option value="Todos">Todos</option>
               <option value="Pago">Pago</option>
+              <option value="Parcial">Parcial</option>
               <option value="Pendente">Pendente</option>
               <option value="Atrasado">Em atraso</option>
             </select>
@@ -583,7 +614,7 @@ export function ParcelasClient() {
         </div>
 
         <div className="hidden overflow-x-auto rounded-xl border border-slate-800 md:block">
-          <table className="w-full text-left text-sm text-slate-300" style={{ minWidth: 1020 }}>
+          <table className="w-full text-left text-sm text-slate-300" style={{ minWidth: 1280 }}>
             <thead className="bg-slate-900/80 text-xs font-semibold uppercase tracking-wider text-slate-400">
               <tr>
                 <th className="px-4 py-3 cursor-pointer hover:bg-slate-800 transition-colors" onClick={() => toggleSort("client")}>
@@ -599,8 +630,10 @@ export function ParcelasClient() {
                   Vencimento {renderSortIcon("due_date")}
                 </th>
                 <th className="px-4 py-3 text-right cursor-pointer hover:bg-slate-800 transition-colors" onClick={() => toggleSort("amount")}>
-                  Valor {renderSortIcon("amount")}
+                  Valor original {renderSortIcon("amount")}
                 </th>
+                <th className="px-4 py-3 text-right">Recebido</th>
+                <th className="px-4 py-3 text-right">Em aberto</th>
                 <th className="px-4 py-3 cursor-pointer hover:bg-slate-800 transition-colors" onClick={() => toggleSort("status")}>
                   Status {renderSortIcon("status")}
                 </th>
@@ -609,9 +642,9 @@ export function ParcelasClient() {
             </thead>
             <tbody className="divide-y divide-slate-800/60 bg-slate-900/20">
               {loading ? (
-                <tr><td colSpan={7} className="py-8 text-center text-slate-500">Carregando parcelas...</td></tr>
+                <tr><td colSpan={9} className="py-8 text-center text-slate-500">Carregando parcelas...</td></tr>
               ) : pageRows.length === 0 ? (
-                <tr><td colSpan={7} className="py-8 text-center text-slate-500">Nenhuma parcela encontrada.</td></tr>
+                <tr><td colSpan={9} className="py-8 text-center text-slate-500">Nenhuma parcela encontrada.</td></tr>
               ) : (
                 pageRows.map((inst) => (
                   <tr key={inst.id} className="transition-colors hover:bg-slate-800/40">
@@ -622,10 +655,19 @@ export function ParcelasClient() {
                     <td className="px-4 py-4 text-slate-300">{inst.installmentNumber}/{enriched.filter(e => sameId(e.loan_id, inst.loan_id)).length}</td>
                     <td className="px-4 py-4 text-slate-400">{formatDate(inst.dueDate)}</td>
                     <td className="px-4 py-4 text-right font-bold text-slate-100">{formatCurrency(inst.amount)}</td>
+                    <td className="px-4 py-4 text-right font-semibold text-emerald-400">{formatCurrency(inst.paidAmount)}</td>
+                    <td className="px-4 py-4 text-right font-bold text-amber-300">{formatCurrency(inst.outstandingAmount)}</td>
                     <td className="px-4 py-4">
-                      <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadge(inst.uiStatus)}`}>
-                        {inst.uiStatus}
-                      </span>
+                      <div className="flex flex-wrap gap-1.5">
+                        <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadge(inst.uiStatus)}`}>
+                          {inst.uiStatus}
+                        </span>
+                        {inst.isPartiallyPaid && (
+                          <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadge("Parcial")}`}>
+                            Parcial
+                          </span>
+                        )}
+                      </div>
                     </td>
                     <td className="px-4 py-4 text-right">
                       <div className="flex items-center justify-end gap-2">
@@ -634,12 +676,12 @@ export function ParcelasClient() {
                             <DollarSign className="h-3.5 w-3.5" />Pagar
                           </button>
                         )}
-                        {inst.uiStatus === "Pago" && (
-                          <button onClick={() => openRevertModal(inst)} className="flex h-8 items-center justify-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 text-xs font-semibold text-amber-400 transition-colors hover:bg-amber-500/20" title="Estornar pagamento">
+                        {inst.paidAmount > 0.005 && (
+                          <button onClick={() => openRevertModal(inst)} className="flex h-8 items-center justify-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 text-xs font-semibold text-amber-400 transition-colors hover:bg-amber-500/20" title="Estornar todos os recebimentos desta parcela">
                             <RotateCcw className="h-3.5 w-3.5" />Estornar
                           </button>
                         )}
-                        <button onClick={() => openDeleteModal(inst)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 text-red-400 transition-colors hover:bg-red-500/20" title="Excluir parcela">
+                        <button disabled={inst.paidAmount > 0.005} onClick={() => openDeleteModal(inst)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 text-red-400 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-40" title={inst.paidAmount > 0.005 ? "Estorne os recebimentos antes de excluir" : "Excluir parcela"}>
                           <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
@@ -665,6 +707,7 @@ export function ParcelasClient() {
             pageRows.map((inst) => {
               const totalLoanInstallments = enriched.filter((item) => sameId(item.loan_id, inst.loan_id)).length;
               const isPaid = inst.uiStatus === "Pago";
+              const hasPayments = inst.paidAmount > 0.005;
 
               return (
                 <MobileDataCard
@@ -672,22 +715,16 @@ export function ParcelasClient() {
                   title={inst.debtor?.name || "Cliente"}
                   subtitle={`Empréstimo #${inst.loan_id} • Parcela ${inst.installmentNumber}/${totalLoanInstallments}`}
                   badge={(
-                    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadge(inst.uiStatus)}`}>
-                      {inst.uiStatus}
-                    </span>
+                    <div className="flex flex-wrap justify-end gap-1.5">
+                      <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadge(inst.uiStatus)}`}>
+                        {inst.uiStatus}
+                      </span>
+                      {inst.isPartiallyPaid && <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadge("Parcial")}`}>Parcial</span>}
+                    </div>
                   )}
                   actions={(
                     <div className="flex items-center justify-end gap-2">
-                      {isPaid ? (
-                        <button
-                          onClick={() => openRevertModal(inst)}
-                          className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/90 text-slate-950 shadow-[0_8px_18px_rgba(245,158,11,0.28)] transition-colors hover:bg-amber-400"
-                          title="Estornar pagamento"
-                          aria-label={`Estornar parcela ${inst.installmentNumber} do empréstimo ${inst.loan_id}`}
-                        >
-                          <RotateCcw className="h-4 w-4" />
-                        </button>
-                      ) : (
+                      {!isPaid && (
                         <button
                           onClick={() => openPayModal(inst)}
                           className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-[0_8px_18px_rgba(5,150,105,0.28)] transition-colors hover:bg-emerald-500"
@@ -697,10 +734,21 @@ export function ParcelasClient() {
                           <DollarSign className="h-4 w-4" />
                         </button>
                       )}
+                      {hasPayments && (
+                        <button
+                          onClick={() => openRevertModal(inst)}
+                          className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/90 text-slate-950 shadow-[0_8px_18px_rgba(245,158,11,0.28)] transition-colors hover:bg-amber-400"
+                          title="Estornar todos os recebimentos"
+                          aria-label={`Estornar parcela ${inst.installmentNumber} do empréstimo ${inst.loan_id}`}
+                        >
+                          <RotateCcw className="h-4 w-4" />
+                        </button>
+                      )}
                       <button
+                        disabled={hasPayments}
                         onClick={() => openDeleteModal(inst)}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 text-red-400 transition-colors hover:bg-red-500/20"
-                        title="Excluir parcela"
+                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 text-red-400 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-40"
+                        title={hasPayments ? "Estorne os recebimentos antes de excluir" : "Excluir parcela"}
                         aria-label={`Excluir parcela ${inst.installmentNumber} do empréstimo ${inst.loan_id}`}
                       >
                         <Trash2 className="h-4 w-4" />
@@ -710,7 +758,9 @@ export function ParcelasClient() {
                 >
                   <div className="grid grid-cols-2 gap-2">
                     <MobileDataCardRow label="Vencimento" value={formatDate(inst.dueDate)} />
-                    <MobileDataCardRow label="Valor" value={formatCurrency(inst.amount)} />
+                    <MobileDataCardRow label="Valor original" value={formatCurrency(inst.amount)} />
+                    <MobileDataCardRow label="Recebido" value={formatCurrency(inst.paidAmount)} />
+                    <MobileDataCardRow label="Em aberto" value={formatCurrency(inst.outstandingAmount)} />
                   </div>
                 </MobileDataCard>
               );
@@ -750,11 +800,34 @@ export function ParcelasClient() {
 
       {/* ===== MODAL: REGISTRAR PAGAMENTO ===== */}
       <ModalBase open={showPayModal} onClose={() => setShowPayModal(false)} title="Registrar pagamento" subtitle={selectedInst ? `Parcela #${selectedInst.installmentNumber} - ${selectedInst.debtor?.name || "Cliente"}` : ""}
-        footer={<><ModalBtnGhost onClick={() => setShowPayModal(false)} disabled={actionLoading}>Cancelar</ModalBtnGhost><ModalBtnPrimary variant="emerald" onClick={handlePay} disabled={actionLoading}>{actionLoading ? "Salvando..." : "Confirmar pagamento"}</ModalBtnPrimary></>}
+        footer={<><ModalBtnGhost onClick={() => setShowPayModal(false)} disabled={actionLoading}>Cancelar</ModalBtnGhost><ModalBtnPrimary variant="emerald" onClick={handlePay} disabled={actionLoading || !selectedInst || !isPaymentAmountWithinBalance(payAmount, selectedInst.outstandingAmount)}>{actionLoading ? "Salvando..." : "Confirmar pagamento"}</ModalBtnPrimary></>}
       >
         <div className="grid grid-cols-2 gap-4">
+          {selectedInst && (
+            <div className="col-span-2 grid grid-cols-3 gap-2 rounded-xl border border-slate-700 bg-slate-900/70 p-3">
+              <div><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Valor original</p><p className="mt-1 text-sm font-semibold text-slate-200">{formatCurrency(selectedInst.amount)}</p></div>
+              <div><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Recebido</p><p className="mt-1 text-sm font-semibold text-emerald-400">{formatCurrency(selectedInst.paidAmount)}</p></div>
+              <div><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Em aberto</p><p className="mt-1 text-sm font-semibold text-amber-300">{formatCurrency(selectedInst.outstandingAmount)}</p></div>
+            </div>
+          )}
           <div className="col-span-2"><FinancialAccountSelect accounts={financialAccounts} value={financialAccountId} onChange={setFinancialAccountId} label="Conta de destino" /></div>
-          <ModalField label="Valor recebido (R$)"><input className={modalInputClass} type="number" min="0.01" step="0.01" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} /></ModalField>
+          <ModalField label="Valor recebido (R$)">
+            <input
+              aria-invalid={Boolean(payAmount) && !isPaymentAmountWithinBalance(payAmount, selectedInst?.outstandingAmount)}
+              className={`${modalInputClass} aria-[invalid=true]:border-red-400 aria-[invalid=true]:focus:border-red-500 aria-[invalid=true]:focus:ring-red-500/15`}
+              inputMode="decimal"
+              maxLength={24}
+              placeholder="0,00"
+              type="text"
+              value={payAmount}
+              onChange={(event) => setPayAmount(formatCurrencyInput(event.target.value))}
+            />
+            {payAmount && !isPaymentAmountWithinBalance(payAmount, selectedInst?.outstandingAmount) ? (
+              <span className="mt-1.5 block text-[11px] font-medium normal-case tracking-normal text-red-600">
+                Informe um valor entre R$ 0,01 e {formatCurrency(selectedInst?.outstandingAmount)}.
+              </span>
+            ) : null}
+          </ModalField>
           <ModalField label="Data do pagamento"><input className={modalInputClass} type="date" max={businessDate} value={payDate} onChange={(e) => setPayDate(e.target.value)} /></ModalField>
           <ModalField label="Método de pagamento">
             <select className={modalInputClass} value={payMethod} onChange={(event) => {
@@ -771,10 +844,10 @@ export function ParcelasClient() {
       </ModalBase>
 
       {/* ===== MODAL: ESTORNAR PAGAMENTO ===== */}
-      <ModalBase open={showRevertModal} onClose={() => setShowRevertModal(false)} title="Estornar pagamento" subtitle={selectedInst ? `Parcela #${selectedInst.installmentNumber} - ${selectedInst.debtor?.name || "Cliente"}` : ""}
+      <ModalBase open={showRevertModal} onClose={() => setShowRevertModal(false)} title="Estornar recebimentos" subtitle={selectedInst ? `Parcela #${selectedInst.installmentNumber} - ${selectedInst.debtor?.name || "Cliente"}` : ""}
         footer={<><ModalBtnGhost onClick={() => setShowRevertModal(false)} disabled={actionLoading}>Cancelar</ModalBtnGhost><ModalBtnPrimary variant="red" onClick={handleRevert} disabled={actionLoading}>{actionLoading ? "Estornando..." : "Confirmar estorno"}</ModalBtnPrimary></>}
       >
-        <p className="text-sm text-slate-400">O pagamento será removido e a parcela voltará ao status anterior (Pendente ou Atrasado). Esta ação não pode ser desfeita.</p>
+        <p className="text-sm text-slate-400">Todos os recebimentos desta parcela serão estornados no financeiro. O valor recebido voltará a zero e a parcela ficará Pendente ou Atrasada.</p>
       </ModalBase>
 
       {/* ===== MODAL: EXCLUIR PARCELA ===== */}

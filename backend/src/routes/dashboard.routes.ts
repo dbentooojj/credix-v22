@@ -18,6 +18,7 @@ import {
 import {
   applyDashboardLedgerTransaction,
   computeOwnerReturn,
+  computePaidAmountAtReference,
   computePortfolioRates,
   computeOutstandingAmount,
   createDashboardLedgerAccumulator,
@@ -478,7 +479,7 @@ router.get("/", async (req, res) => {
   const monthKeySet = new Set(monthKeys);
   const installmentById = new Map(installments.map((installment) => [installment.id, installment]));
   const paymentByInstallment = new Map<number, number>();
-  const paymentMetaByInstallment = new Map<number, { amount: number; paymentDateIso: string; monthKey: string }>();
+  const paymentMetaByInstallment = new Map<number, Array<{ amount: number; paymentDateIso: string }>>();
   const receivedByMonth = new Map<string, number>();
   const receivedByMonthAll = new Map<string, number>();
   const portfolioReceivedByMonth = new Map<string, number>();
@@ -644,11 +645,12 @@ router.get("/", async (req, res) => {
         payment.installmentId,
         (paymentByInstallment.get(payment.installmentId) ?? 0) + paymentAmount,
       );
-      paymentMetaByInstallment.set(payment.installmentId, {
+      const paymentHistory = paymentMetaByInstallment.get(payment.installmentId) ?? [];
+      paymentHistory.push({
         amount: paymentAmount,
         paymentDateIso,
-        monthKey: paymentMonthKey,
       });
+      paymentMetaByInstallment.set(payment.installmentId, paymentHistory);
 
       processedInstallmentIncomeDescriptions.add(buildInstallmentIncomeDescription(payment.installmentId, payment.loanId));
       processedInstallmentIncomeDescriptions.add(buildInstallmentIncomeDescription(payment.installmentId, payment.loanId, payment.id));
@@ -982,10 +984,8 @@ router.get("/", async (req, res) => {
 
       const dueDateIso = dateToIso(installment.dueDate);
       const installmentAmount = toSafeNumber(installment.amount);
-      const paymentMeta = paymentMetaByInstallment.get(installment.id);
-      const paidAmountAtReference = paymentMeta && paymentMeta.paymentDateIso <= asOfIso
-        ? paymentMeta.amount
-        : 0;
+      const paymentHistory = paymentMetaByInstallment.get(installment.id) ?? [];
+      const paidAmountAtReference = computePaidAmountAtReference(paymentHistory, asOfIso);
       const outstandingAtReference = Math.max(installmentAmount - paidAmountAtReference, 0);
       if (outstandingAtReference <= 0) return;
 

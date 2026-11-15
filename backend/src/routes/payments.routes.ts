@@ -367,6 +367,16 @@ router.delete("/installments/:installmentId", async (req, res) => {
       throw new AppError("Nao e possivel excluir uma parcela paga. Estorne o pagamento antes de excluir.", 400);
     }
 
+    const paymentsCount = await tx.payment.count({
+      where: {
+        ownerUserId: userId,
+        installmentId,
+      },
+    });
+    if (paymentsCount > 0) {
+      throw new AppError("Nao e possivel excluir uma parcela com recebimentos. Estorne os pagamentos antes de excluir.", 400);
+    }
+
     const loanInstallments = await tx.installment.findMany({
       where: {
         ownerUserId: userId,
@@ -387,13 +397,6 @@ router.delete("/installments/:installmentId", async (req, res) => {
     if (loanInstallments.length <= 1) {
       throw new AppError("Este emprestimo possui apenas uma parcela. Exclua o emprestimo inteiro na tela de emprestimos.", 400);
     }
-
-    await tx.payment.deleteMany({
-      where: {
-        ownerUserId: userId,
-        installmentId,
-      },
-    });
 
     await tx.installment.delete({
       where: {

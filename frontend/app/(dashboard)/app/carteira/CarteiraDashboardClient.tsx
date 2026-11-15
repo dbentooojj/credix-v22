@@ -43,6 +43,7 @@ import {
 import { PageHeader } from '../../../components/PageHeader';
 import { useToast } from '../../../components/ToastProvider';
 import { AppSelect } from '../../../components/AppSelect';
+import { formatCurrencyInput, formatCurrencyInputFromNumber, parseCurrencyInput } from '../../../../utils/currencyInput';
 import { getTodayIsoInAppTimeZone } from '../../../../utils/dateOnlyStatus';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, Tooltip);
@@ -199,6 +200,11 @@ function InfoHint({ text }: { text: string }) {
 
 function todayInputValue() {
   return getTodayIsoInAppTimeZone();
+}
+
+function isPaymentAmountWithinBalance(value: string, balance: number) {
+  const amount = parseCurrencyInput(value);
+  return Number.isFinite(amount) && amount > 0 && Number.isFinite(balance) && amount <= balance + 0.005;
 }
 
 function MetricCard({
@@ -730,7 +736,7 @@ export default function CarteiraDashboardClient() {
 
   function openPaymentModal(item: QueueItem) {
     setPaymentKey(crypto.randomUUID());
-    setPaymentAmount(String(item.amount));
+    setPaymentAmount(formatCurrencyInputFromNumber(item.amount));
     setFinancialAccountId(null);
     void refreshFinancialAccounts();
     setPaymentItem(item);
@@ -748,8 +754,13 @@ export default function CarteiraDashboardClient() {
   }
 
   async function handleMarkPaid() {
-    if (!paymentItem || !paymentDate || !financialAccountId || Number(paymentAmount) <= 0) {
+    const parsedAmount = parseCurrencyInput(paymentAmount);
+    if (!paymentItem || !paymentDate || !financialAccountId || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       setPaymentError('Informe o valor, a data e a conta de destino.');
+      return;
+    }
+    if (!isPaymentAmountWithinBalance(paymentAmount, paymentItem.amount)) {
+      setPaymentError(`O valor recebido não pode ultrapassar ${formatCurrency(paymentItem.amount)}.`);
       return;
     }
     if (paymentDate > todayInputValue()) {
@@ -769,7 +780,7 @@ export default function CarteiraDashboardClient() {
           loanId: paymentItem.loanId,
           financialAccountId,
           installmentId: paymentItem.installmentId,
-          amount: Number(paymentAmount),
+          amount: parsedAmount,
           idempotencyKey: paymentKey,
           paymentDate,
           method: paymentMethod,
@@ -780,8 +791,12 @@ export default function CarteiraDashboardClient() {
       const body = await response.json().catch(() => null) as { message?: string } | null;
       if (!response.ok) throw new Error(body?.message || 'Não foi possível baixar a parcela.');
 
+      const fullyPaid = parsedAmount >= paymentItem.amount - 0.005;
       setPaymentItem(null);
-      toast.success('A parcela foi baixada e os indicadores foram atualizados.', 'Recebimento confirmado');
+      toast.success(
+        fullyPaid ? 'A parcela foi quitada e o saldo em aberto chegou a zero.' : 'O recebimento foi abatido do saldo em aberto.',
+        fullyPaid ? 'Parcela quitada' : 'Pagamento parcial registrado',
+      );
       await fetchDashboard(true);
     } catch (nextError) {
       setPaymentError(nextError instanceof Error ? nextError.message : 'Não foi possível baixar a parcela.');
@@ -1111,7 +1126,7 @@ export default function CarteiraDashboardClient() {
         footer={(
           <>
             <ModalBtnGhost disabled={paymentSaving} onClick={closePaymentModal}>Cancelar</ModalBtnGhost>
-            <ModalBtnPrimary disabled={paymentSaving} onClick={() => void handleMarkPaid()} variant="emerald">
+            <ModalBtnPrimary disabled={paymentSaving || !paymentItem || !isPaymentAmountWithinBalance(paymentAmount, paymentItem.amount)} onClick={() => void handleMarkPaid()} variant="emerald">
               {paymentSaving ? 'Salvando...' : 'Confirmar recebimento'}
             </ModalBtnPrimary>
           </>
@@ -1130,14 +1145,34 @@ export default function CarteiraDashboardClient() {
                   <p className="truncate text-sm font-semibold text-slate-900">{paymentItem.debtorName}</p>
                   <p className="mt-1 text-xs text-slate-500">Parcela {paymentItem.installmentNumber}/{paymentItem.loanInstallmentsCount}</p>
                 </div>
-                <p className="shrink-0 text-lg font-bold text-emerald-700">{formatCurrency(paymentItem.amount)}</p>
+                <div className="shrink-0 text-right"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Saldo em aberto</p><p className="mt-1 text-lg font-bold text-emerald-700">{formatCurrency(paymentItem.amount)}</p></div>
               </div>
             </div>
 
             <ModalField label="Data do recebimento">
               <input className={modalInputClass} disabled={paymentSaving} max={todayInputValue()} onChange={(event) => setPaymentDate(event.target.value)} type="date" value={paymentDate} />
             </ModalField>
-            <ModalField label="Valor recebido (R$)"><input className={modalInputClass} type="number" min="0.01" step="0.01" value={paymentAmount} onChange={(event) => setPaymentAmount(event.target.value)} /></ModalField>
+            <ModalField label="Valor recebido (R$)">
+              <input
+                aria-invalid={Boolean(paymentAmount) && !isPaymentAmountWithinBalance(paymentAmount, paymentItem.amount)}
+                className={`${modalInputClass} aria-[invalid=true]:border-red-400 aria-[invalid=true]:focus:border-red-500 aria-[invalid=true]:focus:ring-red-500/15`}
+                disabled={paymentSaving}
+                inputMode="decimal"
+                maxLength={24}
+                placeholder="0,00"
+                type="text"
+                value={paymentAmount}
+                onChange={(event) => {
+                  setPaymentAmount(formatCurrencyInput(event.target.value));
+                  setPaymentError('');
+                }}
+              />
+              {paymentAmount && !isPaymentAmountWithinBalance(paymentAmount, paymentItem.amount) ? (
+                <span className="mt-1.5 block text-[11px] font-medium normal-case tracking-normal text-red-600">
+                  Informe um valor entre R$ 0,01 e {formatCurrency(paymentItem.amount)}.
+                </span>
+              ) : null}
+            </ModalField>
             <FinancialAccountSelect accounts={financialAccounts} value={financialAccountId} onChange={setFinancialAccountId} label="Conta de destino" />
 
             <ModalField label="Forma de pagamento">

@@ -227,6 +227,7 @@ export function ClientesClient() {
       }
       setShowFormModal(false);
       await fetchData();
+      toast.success(editingDebtor ? "Cliente atualizado com sucesso." : "Cliente cadastrado com sucesso.");
     } catch (err: any) {
       const message = err instanceof Error ? err.message : "Não foi possível salvar o cliente.";
       setError(message);

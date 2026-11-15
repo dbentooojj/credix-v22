@@ -50,12 +50,14 @@ try {
     const after = (await call(user, "/api/financial-accounts")).body;
     assert.equal(after.consolidatedBalance, before);
     assert.equal(after.data.find((row: { id: number }) => row.id === otherId).balance, 1);
+    const archiveWithBalance = await call(user, `/api/financial-accounts/${otherId}/archive`, "PATCH", { archived: true });
+    assert.equal(archiveWithBalance.status, 409);
+    assert.match(archiveWithBalance.body.message, /saldo/);
+    assert.equal((await call(user, `/api/financial-accounts/transfers/${key}/revert`, "POST")).status, 200);
+    assert.equal((await call(user, `/api/financial-accounts/transfers/${key}/revert`, "POST")).status, 200);
+    assert.equal((await call(user, "/api/financial-accounts")).body.consolidatedBalance, before);
     assert.equal((await call(user, `/api/financial-accounts/${otherId}/archive`, "PATCH", { archived: true })).status, 200);
-    assert.equal((await call(user, "/api/financial-accounts")).body.consolidatedBalance, before);
     assert.equal((await call(user, "/api/financial-accounts/transfers", "POST", { ...transfer, idempotencyKey: randomUUID() })).status, 400);
-    assert.equal((await call(user, `/api/financial-accounts/transfers/${key}/revert`, "POST")).status, 200);
-    assert.equal((await call(user, `/api/financial-accounts/transfers/${key}/revert`, "POST")).status, 200);
-    assert.equal((await call(user, "/api/financial-accounts")).body.consolidatedBalance, before);
     assert.equal((await call(user, `/api/financial-accounts/${otherId}/archive`, "PATCH", { archived: false })).status, 200);
   }
   assert.equal((await call(user, "/api/financial-accounts/transfers", "POST", { ...transfer, amount: Math.max(before, 0) + 100000, idempotencyKey: randomUUID() })).status, 409);
