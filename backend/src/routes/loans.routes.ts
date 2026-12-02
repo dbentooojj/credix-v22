@@ -320,7 +320,6 @@ router.patch("/:loanId", async (req, res) => {
     await tx.installment.createMany({
       data: normalizedPlan.map((item, index) => ({
         ownerUserId,
-        financialAccountId: selectedAccountId,
         loanId,
         clientId,
         installmentNumber: index + 1,
