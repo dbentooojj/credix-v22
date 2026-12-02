@@ -10,7 +10,7 @@ type History = {
 };
 type Result<T> = { clientId: string; data?: T; error?: string; loading: boolean };
 const money = (value: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
-const statuses: Record<string, string> = { PENDENTE: "Pendente", EM_DIA: "Em dia", ATRASADO: "Atrasado", QUITADO: "Quitado" };
+const statuses: Record<string, string> = { PENDENTE: "Pendente", EM_DIA: "Em dia", ATRASADO: "Atrasado", QUITADO: "Quitado", PERDIDO: "Perdido" };
 
 async function read<T>(url: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal, cache: "no-store" });

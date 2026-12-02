@@ -120,6 +120,7 @@ router.delete("/loans/:id", async (req, res) => {
     `;
     if (loan.length === 0) throw new AppError("Emprestimo nao encontrado.", 404);
     const loanRecord = await tx.loan.findFirstOrThrow({ where: { id, ownerUserId: userId }, select: { status: true } });
+    if (loanRecord.status === LoanStatus.PERDIDO) throw new AppError("Emprestimo baixado como perdido deve permanecer no historico.", 409);
     if (loanRecord.status !== LoanStatus.PENDENTE && req.body?.fundsReturned !== true) throw new AppError("Confirme a devolução efetiva do capital antes de cancelar o empréstimo.", 409);
     const [paidInstallment, payment] = await Promise.all([
       tx.installment.findFirst({ where: { loanId: id, status: InstallmentStatus.PAGO }, select: { id: true } }),

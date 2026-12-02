@@ -97,6 +97,7 @@ function getStatusBadge(status: string) {
   if (s === "parcial") return "bg-blue-500/20 text-blue-300 border-blue-500/40";
   if (s === "pendente" || s === "pending") return "bg-amber-500/20 text-amber-400 border-amber-500/40";
   if (s === "atrasado" || s === "overdue" || s === "late") return "bg-red-500/20 text-red-400 border-red-500/40";
+  if (s === "perdida" || s === "perdido") return "bg-slate-500/20 text-slate-300 border-slate-500/40";
   return "bg-slate-500/20 text-slate-400 border-slate-500/40";
 }
 
@@ -105,12 +106,13 @@ function translateStatus(status: string) {
   if (s === "pago" || s === "paid") return "Pago";
   if (s === "pendente" || s === "pending") return "Pendente";
   if (s === "atrasado" || s === "overdue" || s === "late") return "Atrasado";
+  if (s === "perdida" || s === "perdido") return "Perdida";
   return status || "Desconhecido";
 }
 
 function isOverdue(dueDate: unknown, status: string) {
   const s = translateStatus(status);
-  if (s === "Pago") return false;
+  if (s === "Pago" || s === "Perdida") return false;
   return getDateOnlyRelationToToday(dueDate) === "past";
 }
 
@@ -126,6 +128,7 @@ function normalizeStatusFilterParam(value: string | null) {
   if (raw === "parcial" || raw === "partial") return "Parcial";
   if (raw === "pendente" || raw === "pending") return "Pendente";
   if (raw === "atrasado" || raw === "overdue" || raw === "late") return "Atrasado";
+  if (raw === "perdida" || raw === "perdido") return "Perdida";
   return null;
 }
 
@@ -552,6 +555,7 @@ export function ParcelasClient() {
               <option value="Parcial">Parcial</option>
               <option value="Pendente">Pendente</option>
               <option value="Atrasado">Em atraso</option>
+              <option value="Perdida">Perdida</option>
             </select>
           </div>
           <div className="xl:col-span-2">
@@ -671,17 +675,17 @@ export function ParcelasClient() {
                     </td>
                     <td className="px-4 py-4 text-right">
                       <div className="flex items-center justify-end gap-2">
-                        {inst.uiStatus !== "Pago" && (
+                        {inst.uiStatus !== "Pago" && inst.uiStatus !== "Perdida" && (
                           <button onClick={() => openPayModal(inst)} className="flex h-8 items-center justify-center gap-1 rounded-lg border border-emerald-500/30 bg-emerald-500/10 px-2 text-xs font-semibold text-emerald-400 transition-colors hover:bg-emerald-500/20" title="Registrar pagamento">
                             <DollarSign className="h-3.5 w-3.5" />Pagar
                           </button>
                         )}
-                        {inst.paidAmount > 0.005 && (
+                        {inst.uiStatus !== "Perdida" && inst.paidAmount > 0.005 && (
                           <button onClick={() => openRevertModal(inst)} className="flex h-8 items-center justify-center gap-1 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 text-xs font-semibold text-amber-400 transition-colors hover:bg-amber-500/20" title="Estornar todos os recebimentos desta parcela">
                             <RotateCcw className="h-3.5 w-3.5" />Estornar
                           </button>
                         )}
-                        <button disabled={inst.paidAmount > 0.005} onClick={() => openDeleteModal(inst)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 text-red-400 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-40" title={inst.paidAmount > 0.005 ? "Estorne os recebimentos antes de excluir" : "Excluir parcela"}>
+                        <button disabled={inst.uiStatus === "Perdida" || inst.paidAmount > 0.005} onClick={() => openDeleteModal(inst)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 text-red-400 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-40" title={inst.uiStatus === "Perdida" ? "Empréstimo baixado como perdido" : inst.paidAmount > 0.005 ? "Estorne os recebimentos antes de excluir" : "Excluir parcela"}>
                           <Trash2 className="h-4 w-4" />
                         </button>
                       </div>
@@ -724,7 +728,7 @@ export function ParcelasClient() {
                   )}
                   actions={(
                     <div className="flex items-center justify-end gap-2">
-                      {!isPaid && (
+                      {!isPaid && inst.uiStatus !== "Perdida" && (
                         <button
                           onClick={() => openPayModal(inst)}
                           className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-[0_8px_18px_rgba(5,150,105,0.28)] transition-colors hover:bg-emerald-500"
@@ -734,7 +738,7 @@ export function ParcelasClient() {
                           <DollarSign className="h-4 w-4" />
                         </button>
                       )}
-                      {hasPayments && (
+                      {hasPayments && inst.uiStatus !== "Perdida" && (
                         <button
                           onClick={() => openRevertModal(inst)}
                           className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-amber-500/90 text-slate-950 shadow-[0_8px_18px_rgba(245,158,11,0.28)] transition-colors hover:bg-amber-400"
@@ -745,7 +749,7 @@ export function ParcelasClient() {
                         </button>
                       )}
                       <button
-                        disabled={hasPayments}
+                        disabled={hasPayments || inst.uiStatus === "Perdida"}
                         onClick={() => openDeleteModal(inst)}
                         className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-red-500/30 bg-red-500/10 text-red-400 transition-colors hover:bg-red-500/20 disabled:cursor-not-allowed disabled:opacity-40"
                         title={hasPayments ? "Estorne os recebimentos antes de excluir" : "Excluir parcela"}

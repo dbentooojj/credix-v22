@@ -62,6 +62,10 @@ type Loan = {
   installment_amount?: number | string | null;
   installmentAmount?: number | string | null;
   observations?: string | null;
+  written_off_at?: string | null;
+  write_off_reason?: string | null;
+  written_off_principal?: number | string | null;
+  written_off_receivable?: number | string | null;
   start_date?: string;
   first_due_date?: string;
   due_date?: string;
@@ -88,6 +92,8 @@ type Installment = {
   interest_amount?: number | string | null;
   interestAmount?: number | string | null;
   status?: string;
+  paid_amount?: number | string;
+  outstanding_amount?: number | string;
 };
 
 type LoanSimulation = {
@@ -210,6 +216,8 @@ function getStatusBadge(status: string) {
     case "late":
     case "overdue":
       return "bg-red-100 text-red-800 border-red-300";
+    case "perdido":
+      return "bg-slate-200 text-slate-800 border-slate-400";
     case "inativo":
     case "inactive":
     case "quitado":
@@ -225,6 +233,7 @@ function translateStatus(status: string) {
   if (normalized === "ativo" || normalized === "active") return "Ativo";
   if (normalized === "inativo" || normalized === "inactive") return "Inativo";
   if (normalized === "atrasado" || normalized === "late" || normalized === "overdue") return "Atrasado";
+  if (normalized === "perdido") return "Perdido";
   if (normalized === "quitado" || normalized === "finalizado" || normalized === "paid") return "Quitado";
   return status || "Desconhecido";
 }
@@ -233,6 +242,7 @@ function translateInstallmentStatus(status: string) {
   const normalized = String(status || "").trim().toLowerCase();
   if (normalized === "pago" || normalized === "paid") return "Pago";
   if (normalized === "atrasado" || normalized === "late" || normalized === "overdue") return "Atrasado";
+  if (normalized === "perdida" || normalized === "perdido") return "Perdida";
   return "Pendente";
 }
 
@@ -243,8 +253,14 @@ function isInstallmentPaid(installment: Installment) {
   );
 }
 
+function isInstallmentCollectible(installment: Installment) {
+  return !isInstallmentPaid(installment)
+    && translateInstallmentStatus(String(installment.status || "")) !== "Perdida";
+}
+
 function isInstallmentOverdue(installment: Installment) {
   return !isInstallmentPaid(installment)
+    && translateInstallmentStatus(String(installment.status || "")) !== "Perdida"
     && (translateInstallmentStatus(String(installment.status || "")) === "Atrasado"
       || getDateOnlyRelationToToday(installment.due_date ?? installment.dueDate) === "past");
 }
@@ -252,6 +268,10 @@ function isInstallmentOverdue(installment: Installment) {
 function getInstallmentStatusBadgeClass(installment: Installment) {
   if (isInstallmentPaid(installment)) {
     return "bg-emerald-100 text-emerald-700 border-emerald-200";
+  }
+
+  if (translateInstallmentStatus(String(installment.status || "")) === "Perdida") {
+    return "bg-slate-200 text-slate-700 border-slate-300";
   }
 
   if (isInstallmentOverdue(installment)) {
@@ -426,6 +446,11 @@ export function EmprestimosClient() {
   // Filtros
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Todos");
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("status")?.toLowerCase() === "perdido") {
+      setStatusFilter("Perdido");
+    }
+  }, []);
   const [simulationSearch, setSimulationSearch] = useState("");
   const [simulationStatusFilter, setSimulationStatusFilter] = useState("SIMULATED");
   const [sortBy, setSortBy] = useState("created_at");
@@ -441,6 +466,10 @@ export function EmprestimosClient() {
   const [loanModalMode, setLoanModalMode] = useState<LoanModalMode>("loan");
   const [selectedLoanId, setSelectedLoanId] = useState<string | number | null>(null);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
+  const [showWriteOffModal, setShowWriteOffModal] = useState(false);
+  const [showReactivateModal, setShowReactivateModal] = useState(false);
+  const [writeOffDate, setWriteOffDate] = useState(getTodayIsoInAppTimeZone);
+  const [writeOffReason, setWriteOffReason] = useState("");
   const [deletingLoan, setDeletingLoan] = useState<EnrichedLoan | null>(null);
   const [fundsReturned, setFundsReturned] = useState(false);
   const [showLoanCreateConfirm, setShowLoanCreateConfirm] = useState(false);
@@ -676,7 +705,7 @@ export function EmprestimosClient() {
 
     return installments.filter((item) => {
       const clientId = item.debtor_id ?? item.client_id ?? item.clientId;
-      return sameId(clientId, formClientId) && !isInstallmentPaid(item);
+      return sameId(clientId, formClientId) && isInstallmentCollectible(item);
     });
   }, [formClientId, installments]);
 
@@ -959,6 +988,58 @@ export function EmprestimosClient() {
   function closeViewModal() {
     setShowViewModal(false);
     setSelectedLoanId(null);
+  }
+
+  function openWriteOffModal() {
+    setWriteOffDate(getTodayIsoInAppTimeZone());
+    setWriteOffReason("");
+    setShowViewModal(false);
+    setShowWriteOffModal(true);
+  }
+
+  async function handleWriteOffLoan() {
+    if (!selectedLoan || saving) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/loans/${selectedLoan.id}/write-off`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ date: writeOffDate, reason: writeOffReason.trim() }),
+      });
+      await readJsonOrThrow(response, "Não foi possível registrar a perda.");
+      setShowWriteOffModal(false);
+      closeViewModal();
+      await fetchData();
+      toast.success("Empréstimo marcado como perdido.");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Não foi possível registrar a perda.";
+      toast.error(message, "Falha ao registrar perda");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  function openReactivateModal() {
+    setShowViewModal(false);
+    setShowReactivateModal(true);
+  }
+
+  async function handleReactivateLoan() {
+    if (!selectedLoan || saving) return;
+    setSaving(true);
+    try {
+      const response = await fetch(`/api/loans/${selectedLoan.id}/reactivate`, { method: "POST" });
+      await readJsonOrThrow(response, "Não foi possível reativar o empréstimo.");
+      setShowReactivateModal(false);
+      closeViewModal();
+      await fetchData();
+      toast.success("Empréstimo reativado. As parcelas podem receber pagamentos.");
+    } catch (err) {
+      const message = err instanceof Error ? err.message : "Não foi possível reativar o empréstimo.";
+      toast.error(message, "Falha ao reativar empréstimo");
+    } finally {
+      setSaving(false);
+    }
   }
 
   function openLinkedLoanFromSimulation(simulation: LoanSimulation) {
@@ -1266,7 +1347,7 @@ export function EmprestimosClient() {
           .map(toFiniteNumber)
           .find((value) => value > 0) ?? 0;
       const storedStatus = translateStatus(loan.status || "");
-      const uiStatus = storedStatus !== "Quitado" && loanInstallments.some(isInstallmentOverdue)
+      const uiStatus = storedStatus !== "Quitado" && storedStatus !== "Perdido" && loanInstallments.some(isInstallmentOverdue)
         ? "Atrasado" : storedStatus;
       const createdAt = parseDateValue(loan.created_at || loan.start_date || loan.date);
 
@@ -1279,8 +1360,8 @@ export function EmprestimosClient() {
         createdAt,
         installments: loanInstallments,
         hasPaidInstallments,
-        canEdit: !hasPaidInstallments,
-        canDelete: !hasPaidInstallments,
+        canEdit: !hasPaidInstallments && uiStatus !== "Perdido",
+        canDelete: !hasPaidInstallments && uiStatus !== "Perdido",
         searchStr: `${loan.id} ${debtor?.name || ""} ${debtor?.document || debtor?.cpf || ""}`.toLowerCase(),
       };
     });
@@ -1290,6 +1371,16 @@ export function EmprestimosClient() {
     () => enrichedLoans.find((loan) => sameId(loan.id, selectedLoanId)) ?? null,
     [enrichedLoans, selectedLoanId],
   );
+  const selectedLoanOutstanding = selectedLoan?.installments.reduce(
+    (sum, item) => sum + Math.max(toFiniteNumber(item.outstanding_amount ?? item.amount)
+      - (item.outstanding_amount === undefined ? toFiniteNumber(item.paid_amount) : 0), 0),
+    0,
+  ) ?? 0;
+  const canWriteOffSelectedLoan = selectedLoan
+    && (selectedLoan.uiStatus === "Ativo" || selectedLoan.uiStatus === "Atrasado")
+    && selectedLoanOutstanding > 0;
+  const canReactivateSelectedLoan = selectedLoan?.uiStatus === "Perdido";
+  const canEditSelectedLoan = selectedLoan?.canEdit ?? false;
 
   const selectedLoanView = useMemo(() => {
     if (!selectedLoan) return null;
@@ -1313,8 +1404,12 @@ export function EmprestimosClient() {
     const overdueInstallments = selectedLoan.installments.filter(
       isInstallmentOverdue,
     );
+    const lostInstallments = selectedLoan.installments.filter(
+      (item) => translateInstallmentStatus(String(item.status || "")) === "Perdida",
+    );
     const pendingInstallments = selectedLoan.installments.filter(
-      (item) => !isInstallmentPaid(item) && !isInstallmentOverdue(item),
+      (item) => !isInstallmentPaid(item) && !isInstallmentOverdue(item)
+        && translateInstallmentStatus(String(item.status || "")) !== "Perdida",
     );
     const fixedAddition = toFiniteNumber(loanMeta.meta.fixedAddition);
     const interestRate = toFiniteNumber(selectedLoan.interest_rate ?? selectedLoan.interestRate);
@@ -1338,6 +1433,11 @@ export function EmprestimosClient() {
       paidCount: paidInstallments.length,
       overdueCount: overdueInstallments.length,
       pendingCount: pendingInstallments.length,
+      lostCount: lostInstallments.length,
+      writtenOffAt: formatDatePtBr(selectedLoan.written_off_at),
+      writeOffReason: selectedLoan.write_off_reason,
+      writtenOffPrincipal: toFiniteNumber(selectedLoan.written_off_principal),
+      writtenOffReceivable: toFiniteNumber(selectedLoan.written_off_receivable),
       startDate: formatDatePtBr(selectedLoan.start_date || selectedLoan.date),
       firstDueDate: formatDatePtBr(
         selectedLoan.first_due_date || selectedLoan.due_date || selectedLoan.installments[0]?.due_date || selectedLoan.installments[0]?.dueDate,
@@ -1354,7 +1454,9 @@ export function EmprestimosClient() {
         : "datas existentes preservadas",
       observations: loanMeta.text,
       installments: selectedLoan.installments.map((item) => {
-        const statusLabel = isInstallmentPaid(item) ? "Pago" : isInstallmentOverdue(item) ? "Atrasado" : "Pendente";
+        const statusLabel = isInstallmentPaid(item) ? "Pago"
+          : translateInstallmentStatus(String(item.status || "")) === "Perdida" ? "Perdida"
+            : isInstallmentOverdue(item) ? "Atrasado" : "Pendente";
         return {
           id: item.id,
           number: Number(item.installment_number ?? item.installmentNumber ?? 0),
@@ -1407,7 +1509,7 @@ export function EmprestimosClient() {
     const clientId = simulationConfirmAction.simulation.clientId;
     return installments.some((installment) => {
       const installmentClientId = installment.debtor_id ?? installment.client_id ?? installment.clientId;
-      return sameId(installmentClientId, clientId) && !isInstallmentPaid(installment);
+      return sameId(installmentClientId, clientId) && isInstallmentCollectible(installment);
     });
   }, [installments, simulationConfirmAction]);
 
@@ -2048,6 +2150,7 @@ export function EmprestimosClient() {
               <option value="Inativo">Inativo</option>
               <option value="Quitado">Quitado</option>
               <option value="Atrasado">Atrasado</option>
+              <option value="Perdido">Perdido</option>
             </select>
           </div>
           <div className="md:col-span-4"></div>
@@ -2252,10 +2355,23 @@ export function EmprestimosClient() {
           title={`Empréstimo #${selectedLoanView.id}`}
           size="max-w-5xl"
           bodyClassName="space-y-5 bg-slate-50"
-          footer={
+          footer={canWriteOffSelectedLoan || canReactivateSelectedLoan || canEditSelectedLoan ? (
             <>
-              <ModalBtnGhost onClick={closeViewModal}>Fechar</ModalBtnGhost>
-              {selectedLoan && !selectedLoan.hasPaidInstallments ? (
+              {canWriteOffSelectedLoan ? (
+                <button
+                  type="button"
+                  onClick={openWriteOffModal}
+                  className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                >
+                  Marcar como perdido
+                </button>
+              ) : null}
+              {canReactivateSelectedLoan ? (
+                <ModalBtnPrimary onClick={openReactivateModal}>
+                  Reativar empréstimo
+                </ModalBtnPrimary>
+              ) : null}
+              {canEditSelectedLoan && selectedLoan ? (
                 <ModalBtnPrimary
                   onClick={() => {
                     closeViewModal();
@@ -2266,7 +2382,7 @@ export function EmprestimosClient() {
                 </ModalBtnPrimary>
               ) : null}
             </>
-          }
+          ) : null}
         >
           <div className="space-y-5">
             <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr] xl:items-stretch">
@@ -2322,10 +2438,23 @@ export function EmprestimosClient() {
                     <LoanViewStat label="Pagas" value={selectedLoanView.paidCount} valueClassName="text-emerald-600" />
                     <LoanViewStat label="Em aberto" value={selectedLoanView.pendingCount} valueClassName="text-amber-600" />
                     <LoanViewStat label="Em atraso" value={selectedLoanView.overdueCount} valueClassName="text-rose-600" />
+                    {selectedLoanView.status === "Perdido" ? <LoanViewStat label="Perdidas" value={selectedLoanView.lostCount} valueClassName="text-slate-700" /> : null}
                   </div>
                 </div>
               </section>
             </div>
+
+            {selectedLoanView.status === "Perdido" ? (
+              <section className="rounded-3xl border border-slate-300 bg-slate-100 p-5">
+                <h3 className="text-base font-bold text-slate-900">Perda registrada</h3>
+                <div className="mt-3 grid gap-3 sm:grid-cols-3">
+                  <LoanViewStat label="Capital perdido" value={formatCurrency(selectedLoanView.writtenOffPrincipal)} />
+                  <LoanViewStat label="Saldo das parcelas baixadas" value={formatCurrency(selectedLoanView.writtenOffReceivable)} />
+                  <LoanViewStat label="Data da baixa" value={selectedLoanView.writtenOffAt} />
+                </div>
+                <p className="mt-3 whitespace-pre-wrap text-sm text-slate-700"><strong>Motivo:</strong> {selectedLoanView.writeOffReason || "-"}</p>
+              </section>
+            ) : null}
 
             <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr] xl:items-start">
               <section className="flex flex-col gap-5">
@@ -2400,6 +2529,55 @@ export function EmprestimosClient() {
         </ModalBase>
       ) : null}
 
+      {showWriteOffModal && selectedLoan ? (
+        <ModalBase
+          open={showWriteOffModal}
+          onClose={() => { if (!saving) { setShowWriteOffModal(false); setShowViewModal(true); } }}
+          title={`Marcar empréstimo #${selectedLoan.id} como perdido`}
+          size="max-w-lg"
+          bodyClassName="space-y-4 bg-slate-50"
+          footer={
+            <ModalBtnPrimary onClick={handleWriteOffLoan} disabled={saving || writeOffReason.trim().length < 3 || !writeOffDate}>
+              {saving ? "Registrando..." : "Confirmar perda"}
+            </ModalBtnPrimary>
+          }
+        >
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+            <span className="text-sm font-semibold text-slate-600">Saldo a baixar</span>
+            <strong className="text-lg text-slate-900">{formatCurrency(selectedLoanOutstanding)}</strong>
+          </div>
+          <label className="block text-sm font-semibold text-slate-700">
+            Data da perda
+            <input type="date" value={writeOffDate} max={getTodayIsoInAppTimeZone()} onChange={(event) => setWriteOffDate(event.target.value)} className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900" />
+          </label>
+          <label className="block text-sm font-semibold text-slate-700">
+            Motivo
+            <textarea value={writeOffReason} maxLength={1000} rows={2} onChange={(event) => setWriteOffReason(event.target.value)} placeholder="Descreva o motivo da baixa" className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900" />
+          </label>
+        </ModalBase>
+      ) : null}
+
+      {showReactivateModal && selectedLoan ? (
+        <ModalBase
+          open={showReactivateModal}
+          onClose={() => { if (!saving) { setShowReactivateModal(false); setShowViewModal(true); } }}
+          title={`Reativar empréstimo #${selectedLoan.id}`}
+          size="max-w-lg"
+          bodyClassName="space-y-4 bg-slate-50"
+          footer={
+            <ModalBtnPrimary onClick={handleReactivateLoan} disabled={saving}>
+              {saving ? "Reativando..." : "Confirmar reativação"}
+            </ModalBtnPrimary>
+          }
+        >
+          <p className="text-sm text-slate-600">As parcelas voltam à cobrança e podem receber pagamentos.</p>
+          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
+            <span className="text-sm font-semibold text-slate-600">Saldo a restaurar</span>
+            <strong className="text-lg text-slate-900">{formatCurrency(selectedLoanOutstanding)}</strong>
+          </div>
+        </ModalBase>
+      ) : null}
+
       {/* ===== MODAL: NOVO EMPRÉSTIMO / NOVA SIMULAÇÃO ===== */}
       {showLoanModal && (
         <div
@@ -2459,7 +2637,7 @@ export function EmprestimosClient() {
                           const nextClientId = event.target.value;
                           const hasPendingSchedule = installments.some((item) => {
                             const clientId = item.debtor_id ?? item.client_id ?? item.clientId;
-                            return sameId(clientId, nextClientId) && !isInstallmentPaid(item);
+                            return sameId(clientId, nextClientId) && isInstallmentCollectible(item);
                           });
 
                           setFormClientId(nextClientId);

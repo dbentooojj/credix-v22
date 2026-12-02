@@ -66,6 +66,7 @@ function remove(installmentId: number) {
 before(async () => {
   ({ prisma } = require("../src/lib/prisma") as typeof import("../src/lib/prisma"));
   const { paymentsRoutes } = require("../src/routes/payments.routes") as typeof import("../src/routes/payments.routes");
+  const { loansRoutes } = require("../src/routes/loans.routes") as typeof import("../src/routes/loans.routes");
   const { errorHandler } = require("../src/middleware/error-handler") as typeof import("../src/middleware/error-handler");
   const { signToken } = require("../src/lib/jwt") as typeof import("../src/lib/jwt");
   const { env } = require("../src/config/env") as typeof import("../src/config/env");
@@ -98,6 +99,7 @@ before(async () => {
   app.use(express.json());
   app.use(cookieParser());
   app.use("/api/payments", paymentsRoutes);
+  app.use("/api/loans", loansRoutes);
   app.use(errorHandler);
   server = await new Promise<Server>((resolve) => {
     const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
@@ -146,4 +148,61 @@ test("registro, estorno e exclusao revertem tudo se o status nao puder ser atual
   assert.equal((await remove(secondInstallmentId)).status, 200);
   assert.equal(await prisma.installment.count({ where: { loanId } }), 1);
   assert.equal((await prisma.loan.findUniqueOrThrow({ where: { id: loanId } })).status, "QUITADO");
+});
+
+test("perda recusa pagamento sem parcela e pode ser desfeita após regularização", async () => {
+  const originalLoan = await prisma.loan.findUniqueOrThrow({ where: { id: loanId } });
+  const date = new Date(`${todayIso}T00:00:00.000Z`);
+  const loan = await prisma.loan.create({ data: {
+    ownerUserId: originalLoan.ownerUserId,
+    clientId: originalLoan.clientId,
+    financialAccountId,
+    principalAmount: 100,
+    totalAmount: 100,
+    interestRate: 0,
+    installmentsCount: 1,
+    startDate: date,
+    firstDueDate: date,
+    dueDate: date,
+    status: "EM_DIA",
+  } });
+  const installment = await prisma.installment.create({ data: {
+    ownerUserId: loan.ownerUserId,
+    clientId: loan.clientId,
+    loanId: loan.id,
+    installmentNumber: 1,
+    dueDate: date,
+    amount: 100,
+  } });
+  const unallocatedPayment = await prisma.payment.create({ data: {
+    ownerUserId: loan.ownerUserId,
+    financialAccountId,
+    loanId: loan.id,
+    amount: 20,
+    paymentDate: date,
+    method: "PIX",
+  } });
+  const writeOff = () => fetch(`${baseUrl}/api/loans/${loan.id}/write-off`, {
+    method: "POST",
+    headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ date: todayIso, reason: "Teste de baixa" }),
+  });
+
+  assert.equal((await writeOff()).status, 409);
+  assert.equal((await prisma.loan.findUniqueOrThrow({ where: { id: loan.id } })).status, "EM_DIA");
+  assert.equal((await prisma.installment.findUniqueOrThrow({ where: { id: installment.id } })).status, "PENDENTE");
+
+  await prisma.payment.delete({ where: { id: unallocatedPayment.id } });
+  assert.equal((await writeOff()).status, 200);
+  assert.equal((await prisma.loan.findUniqueOrThrow({ where: { id: loan.id } })).status, "PERDIDO");
+  assert.equal((await prisma.installment.findUniqueOrThrow({ where: { id: installment.id } })).status, "PERDIDA");
+
+  const reactivation = await fetch(`${baseUrl}/api/loans/${loan.id}/reactivate`, {
+    method: "POST", headers: { cookie },
+  });
+  assert.equal(reactivation.status, 200);
+  const reactivated = await prisma.loan.findUniqueOrThrow({ where: { id: loan.id } });
+  assert.equal(reactivated.status, "EM_DIA");
+  assert.equal(reactivated.writtenOffAt, null);
+  assert.equal((await prisma.installment.findUniqueOrThrow({ where: { id: installment.id } })).status, "PENDENTE");
 });

@@ -106,6 +106,27 @@ export function computePaidAmountAtReference(
   return paidCents / 100;
 }
 
+export function computeCapitalAtRisk(
+  installments: Array<{ loanId: number; principalOutstanding: number; isOverdue: boolean }>,
+): number {
+  const overdueLoanIds = new Set<number>();
+  const principalOutstandingByLoan = new Map<number, number>();
+
+  installments.forEach(({ loanId, principalOutstanding, isOverdue }) => {
+    if (isOverdue) overdueLoanIds.add(loanId);
+    if (!Number.isFinite(principalOutstanding) || principalOutstanding <= 0) return;
+    principalOutstandingByLoan.set(
+      loanId,
+      (principalOutstandingByLoan.get(loanId) ?? 0) + principalOutstanding,
+    );
+  });
+
+  return [...overdueLoanIds].reduce(
+    (sum, loanId) => sum + (principalOutstandingByLoan.get(loanId) ?? 0),
+    0,
+  );
+}
+
 export function computePortfolioRates(input: {
   realizedProfit: number;
   totalOriginated: number;

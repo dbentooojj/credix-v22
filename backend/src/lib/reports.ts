@@ -13,7 +13,7 @@ export type FinanceReportOrigin = "manual" | "installment_payment" | "loan_disbu
 export type FinanceReportDirection = "income" | "expense";
 export type FinanceReportRowStatus = "completed" | "pending" | "scheduled";
 export type FinanceReportStatusFilter = "all" | "completed" | "open";
-export type LoanReportStatus = "PENDENTE" | "EM_DIA" | "ATRASADO" | "QUITADO";
+export type LoanReportStatus = "PENDENTE" | "EM_DIA" | "ATRASADO" | "QUITADO" | "PERDIDO";
 export type LoanReportStatusFilter = "all" | LoanReportStatus;
 
 export type FinanceReportFilters = {
@@ -119,6 +119,8 @@ export type LoanReportLoanInput = {
   installmentsCount: number;
   startDate: string;
   dueDate: string;
+  writtenOffAt?: string | null;
+  writtenOffReceivable?: number | null;
 };
 
 export type LoanReportInstallmentInput = {
@@ -211,6 +213,7 @@ type NormalizedLoanSnapshot = {
   overdueAtEnd: number;
   overdueInstallmentsAtEnd: number;
   totalOutstandingAtEnd: number;
+  lostAtEnd: number;
   termDays: number;
 };
 
@@ -285,6 +288,8 @@ function formatStatusLabel(status: LoanReportStatus) {
       return "Atrasados";
     case "QUITADO":
       return "Quitados";
+    case "PERDIDO":
+      return "Perdidos";
     default:
       return status;
   }
@@ -726,6 +731,7 @@ export function buildLoansReport(
     const loan = loanMap.get(loanId)!;
     const loanInstallments = installmentsByLoan.get(loanId) ?? [];
     const startedByEnd = loan.startDate <= filters.endDate;
+    const writtenOffByEnd = Boolean(loan.writtenOffAt && loan.writtenOffAt <= filters.endDate);
 
     let receivedToEnd = 0;
     let receivedInPeriod = 0;
@@ -754,7 +760,7 @@ export function buildLoansReport(
         }
       });
 
-      if (!startedByEnd) return;
+      if (!startedByEnd || writtenOffByEnd) return;
 
       const outstandingAtEnd = round2(Math.max(installment.amount - paidByEnd, 0));
       if (outstandingAtEnd <= EPSILON) return;
@@ -779,6 +785,8 @@ export function buildLoansReport(
     let status: LoanReportStatus;
     if (!startedByEnd) {
       status = "PENDENTE";
+    } else if (writtenOffByEnd) {
+      status = "PERDIDO";
     } else if (openAtEnd <= EPSILON) {
       status = "QUITADO";
     } else if (overdueAtEnd > EPSILON) {
@@ -803,6 +811,7 @@ export function buildLoansReport(
       overdueAtEnd,
       overdueInstallmentsAtEnd,
       totalOutstandingAtEnd: round2(openAtEnd),
+      lostAtEnd: writtenOffByEnd ? round2(toSafeNumber(loan.writtenOffReceivable)) : 0,
       termDays: diffDays(loan.startDate, loan.dueDate),
     };
   });
@@ -863,14 +872,14 @@ export function buildLoansReport(
     ? round2(filteredSnapshots.reduce((sum, snapshot) => sum + snapshot.termDays, 0) / totalContracts)
     : 0;
 
-  const statusOrder: LoanReportStatus[] = ["PENDENTE", "EM_DIA", "ATRASADO", "QUITADO"];
+  const statusOrder: LoanReportStatus[] = ["PENDENTE", "EM_DIA", "ATRASADO", "QUITADO", "PERDIDO"];
   const portfolioStatusItems = statusOrder.map((status) => {
     const matches = filteredSnapshots.filter((snapshot) => snapshot.status === status);
     return {
       status,
       label: formatStatusLabel(status),
       count: matches.length,
-      amount: round2(matches.reduce((sum, snapshot) => sum + snapshot.totalOutstandingAtEnd, 0)),
+      amount: round2(matches.reduce((sum, snapshot) => sum + (status === "PERDIDO" ? snapshot.lostAtEnd : snapshot.totalOutstandingAtEnd), 0)),
     };
   });
 

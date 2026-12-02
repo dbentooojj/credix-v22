@@ -3,6 +3,7 @@ import test from "node:test";
 import {
   applyDashboardAdjustments,
   applyDashboardLedgerTransaction,
+  computeCapitalAtRisk,
   computeOwnerReturn,
   computePaidAmountAtReference,
   computePortfolioRates,
@@ -204,6 +205,24 @@ test("ROI usa lucro realizado sobre capital originado", () => {
 
   assert.equal(rates.roiRate, 12.5);
   assert.equal(rates.delinquencyRate, 10);
+});
+
+test("capital em risco inclui todo principal restante do contrato com parcela vencida", () => {
+  const capitalAtRisk = computeCapitalAtRisk([
+    { loanId: 1, principalOutstanding: 250, isOverdue: true },
+    { loanId: 1, principalOutstanding: 250, isOverdue: false },
+    { loanId: 1, principalOutstanding: 250, isOverdue: false },
+    { loanId: 2, principalOutstanding: 600, isOverdue: false },
+  ]);
+
+  assert.equal(capitalAtRisk, 750);
+  const rates = computePortfolioRates({
+    realizedProfit: 0,
+    totalOriginated: 1_600,
+    overdueOutstanding: capitalAtRisk,
+    totalOutstanding: 1_350,
+  });
+  assert.equal(rates.delinquencyRate, (750 / 1_350) * 100);
 });
 
 test("ROI do proprietario considera patrimonio e permanece igual apos retirada", () => {

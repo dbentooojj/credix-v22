@@ -159,7 +159,7 @@ async function fetchDueInstallments(targetDateIso: string, ownerUserId?: number)
   const rows = await prisma.installment.findMany({
     where: {
       dueDate,
-      status: { not: InstallmentStatus.PAGO },
+      status: { notIn: [InstallmentStatus.PAGO, InstallmentStatus.PERDIDA] },
       ...(ownerUserId ? { ownerUserId } : {}),
     },
     orderBy: [

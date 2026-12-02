@@ -6,6 +6,7 @@ import {
   Prisma,
 } from "@prisma/client";
 import { Router } from "express";
+import { z } from "zod";
 import { DEFAULT_TIME_ZONE, getIsoTodayInTimeZone } from "../lib/date-time";
 import {
   deleteLoanDisbursementTransaction,
@@ -15,12 +16,17 @@ import { prisma } from "../lib/prisma";
 import { assertAvailableBalance, lockFinancialOwner } from "../lib/financial-accounts";
 import { requireAuthApi } from "../middleware/auth";
 import { AppError } from "../middleware/error-handler";
+import { computeWriteOffAmounts, planLoanReactivation } from "../lib/loan-write-off";
 
 const router = Router();
 router.use(requireAuthApi);
 
 const LOAN_META_START = "[[LOAN_META]]";
 const LOAN_META_END = "[[/LOAN_META]]";
+const writeOffSchema = z.object({
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  reason: z.string().trim().min(3).max(1000),
+});
 
 type LoanPlanRowInput = {
   installmentNumber?: unknown;
@@ -232,6 +238,9 @@ router.patch("/:loanId", async (req, res) => {
     if (!loan) {
       throw new AppError("Emprestimo nao encontrado.", 404);
     }
+    if (loan.status === LoanStatus.PERDIDO) {
+      throw new AppError("Emprestimo baixado como perdido nao pode ser editado.", 409);
+    }
 
     const client = await tx.client.findFirst({
       where: {
@@ -370,6 +379,135 @@ router.patch("/:loanId", async (req, res) => {
       status: updatedLoan.status,
     },
   });
+});
+
+router.post("/:loanId/write-off", async (req, res) => {
+  const ownerUserId = readUserId(req);
+  if (!Number.isFinite(ownerUserId)) return res.status(401).json({ message: "Nao autenticado" });
+  const loanId = readLoanId(req.params.loanId);
+  const payload = writeOffSchema.parse(req.body);
+  const date = toDateOnlyUtc(payload.date);
+  if (date.toISOString().slice(0, 10) !== payload.date || payload.date > getIsoTodayInTimeZone(DEFAULT_TIME_ZONE)) {
+    throw new AppError("Data da perda invalida.", 400);
+  }
+
+  const result = await prisma.$transaction(async (tx) => {
+    await lockFinancialOwner(tx, ownerUserId);
+    const locked = await tx.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM "Loan" WHERE id = ${loanId} AND "ownerUserId" = ${ownerUserId} FOR UPDATE
+    `;
+    if (!locked.length) throw new AppError("Emprestimo nao encontrado.", 404);
+    const loan = await tx.loan.findFirstOrThrow({
+      where: { id: loanId, ownerUserId },
+      include: {
+        installments: {
+          include: { payments: { where: { ownerUserId }, select: { amount: true, paymentDate: true } } },
+        },
+        payments: { where: { ownerUserId }, select: { installmentId: true, paymentDate: true } },
+      },
+    });
+    if (loan.status === LoanStatus.PERDIDO) throw new AppError("Emprestimo ja marcado como perdido.", 409);
+    if (loan.status === LoanStatus.PENDENTE || loan.status === LoanStatus.QUITADO) {
+      throw new AppError("Somente emprestimos ativos com saldo em aberto podem ser baixados.", 409);
+    }
+    if (date < loan.startDate || loan.payments.some((payment) => payment.paymentDate > date)) {
+      throw new AppError("A data da perda deve ser posterior ao inicio e aos pagamentos registrados.", 400);
+    }
+    if (loan.payments.some((payment) => payment.installmentId === null)) {
+      throw new AppError("Este emprestimo tem pagamentos sem parcela vinculada. Regularize esses recebimentos antes de registrar a perda.", 409);
+    }
+
+    const amounts = computeWriteOffAmounts(
+      Number(loan.principalAmount),
+      loan.installmentsCount,
+      loan.installments.map((installment) => ({
+        id: installment.id,
+        installmentNumber: installment.installmentNumber,
+        amount: Number(installment.amount),
+        principalAmount: installment.principalAmount === null ? null : Number(installment.principalAmount),
+        interestAmount: installment.interestAmount === null ? null : Number(installment.interestAmount),
+        paidAmount: installment.payments.reduce((sum, payment) => sum + Number(payment.amount), 0),
+      })),
+    );
+    if (amounts.receivable <= 0 || !amounts.installmentIds.length) {
+      throw new AppError("Emprestimo sem saldo em aberto.", 409);
+    }
+
+    await tx.installment.updateMany({
+      where: { ownerUserId, loanId, id: { in: amounts.installmentIds } },
+      data: { status: InstallmentStatus.PERDIDA },
+    });
+    await tx.loan.update({
+      where: { id: loanId },
+      data: {
+        status: LoanStatus.PERDIDO,
+        writtenOffAt: date,
+        writeOffReason: payload.reason,
+        writtenOffPrincipal: amounts.principal,
+        writtenOffReceivable: amounts.receivable,
+      },
+    });
+    return amounts;
+  });
+
+  return res.json({ message: "Emprestimo marcado como perdido.", data: result });
+});
+
+router.post("/:loanId/reactivate", async (req, res) => {
+  const ownerUserId = readUserId(req);
+  if (!Number.isFinite(ownerUserId)) return res.status(401).json({ message: "Nao autenticado" });
+  const loanId = readLoanId(req.params.loanId);
+
+  const result = await prisma.$transaction(async (tx) => {
+    await lockFinancialOwner(tx, ownerUserId);
+    const locked = await tx.$queryRaw<Array<{ id: number }>>`
+      SELECT id FROM "Loan" WHERE id = ${loanId} AND "ownerUserId" = ${ownerUserId} FOR UPDATE
+    `;
+    if (!locked.length) throw new AppError("Emprestimo nao encontrado.", 404);
+
+    const loan = await tx.loan.findFirstOrThrow({
+      where: { id: loanId, ownerUserId },
+      include: { installments: { select: { id: true, status: true, dueDate: true } } },
+    });
+    if (loan.status !== LoanStatus.PERDIDO) {
+      throw new AppError("Somente emprestimos perdidos podem ser reativados.", 409);
+    }
+
+    const { overdueIds, pendingIds, hasOverdue } = planLoanReactivation(
+      loan.installments,
+      getIsoTodayInTimeZone(DEFAULT_TIME_ZONE),
+    );
+    if (!overdueIds.length && !pendingIds.length) {
+      throw new AppError("Nenhuma parcela perdida encontrada para reativar.", 409);
+    }
+
+    if (overdueIds.length) {
+      await tx.installment.updateMany({
+        where: { ownerUserId, loanId, id: { in: overdueIds }, status: InstallmentStatus.PERDIDA },
+        data: { status: InstallmentStatus.ATRASADO },
+      });
+    }
+    if (pendingIds.length) {
+      await tx.installment.updateMany({
+        where: { ownerUserId, loanId, id: { in: pendingIds }, status: InstallmentStatus.PERDIDA },
+        data: { status: InstallmentStatus.PENDENTE },
+      });
+    }
+
+    return tx.loan.update({
+      where: { id: loanId },
+      data: {
+        status: hasOverdue ? LoanStatus.ATRASADO : LoanStatus.EM_DIA,
+        writtenOffAt: null,
+        writeOffReason: null,
+        writtenOffPrincipal: null,
+        writtenOffReceivable: null,
+      },
+      select: { id: true, status: true },
+    });
+  });
+
+  return res.json({ message: "Emprestimo reativado.", data: result });
 });
 
 export { router as loansRoutes };

@@ -46,6 +46,8 @@ function readInstallmentId(raw: unknown): number {
 }
 
 async function refreshLoanStatus(tx: Prisma.TransactionClient, loanId: number, ownerUserId: number) {
+  const loan = await tx.loan.findFirst({ where: { id: loanId, ownerUserId }, select: { status: true } });
+  if (loan?.status === LoanStatus.PERDIDO) return;
   const installments = await tx.installment.findMany({
     where: { loanId, ownerUserId },
     select: { status: true, dueDate: true },
@@ -169,6 +171,9 @@ router.post("/", async (req, res) => {
     if (!loan) {
       throw new AppError("Emprestimo nao encontrado", 404);
     }
+    if (loan.status === LoanStatus.PERDIDO) {
+      throw new AppError("Emprestimo baixado como perdido nao aceita novos pagamentos.", 409);
+    }
 
     if (payload.installmentId) {
       const existingPayments = await tx.payment.findMany({ where: { installmentId: payload.installmentId, ownerUserId: userId } });
@@ -285,6 +290,8 @@ router.post("/installments/:installmentId/revert", async (req, res) => {
     if (!installment) {
       throw new AppError("Parcela nao encontrada", 404);
     }
+    const loan = await tx.loan.findFirst({ where: { id: installment.loanId, ownerUserId: userId }, select: { status: true } });
+    if (loan?.status === LoanStatus.PERDIDO) throw new AppError("Emprestimo baixado como perdido nao pode ter pagamentos estornados.", 409);
 
     const paymentsToRevert = await tx.payment.findMany({ where: { ownerUserId: userId, installmentId } });
     const byAccount = new Map<number, number>();
@@ -362,6 +369,8 @@ router.delete("/installments/:installmentId", async (req, res) => {
     if (!installment) {
       throw new AppError("Parcela nao encontrada", 404);
     }
+    const loan = await tx.loan.findFirst({ where: { id: installment.loanId, ownerUserId: userId }, select: { status: true } });
+    if (loan?.status === LoanStatus.PERDIDO) throw new AppError("Parcela de emprestimo perdido nao pode ser excluida.", 409);
 
     if (installment.status === InstallmentStatus.PAGO) {
       throw new AppError("Nao e possivel excluir uma parcela paga. Estorne o pagamento antes de excluir.", 400);

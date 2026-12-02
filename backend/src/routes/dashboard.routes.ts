@@ -17,6 +17,7 @@ import {
 } from "../lib/date-time";
 import {
   applyDashboardLedgerTransaction,
+  computeCapitalAtRisk,
   computeOwnerReturn,
   computePaidAmountAtReference,
   computePortfolioRates,
@@ -76,6 +77,7 @@ type InstallmentWithRefs = {
     totalAmount: Prisma.Decimal;
     paymentMethod: PaymentMethod;
     startDate: Date;
+    writtenOffAt: Date | null;
   };
 };
 
@@ -417,6 +419,7 @@ router.get("/", async (req, res) => {
   const monthCount = period === "3m" ? 3 : period === "12m" ? 12 : 6;
   const monthKeys = buildMonthSeries(currentMonthKey, monthCount);
   const sparklineMonthKeys = buildMonthSeries(currentMonthKey, 6);
+  const profitChartMonthKeys = buildMonthSeries(currentMonthKey, 12);
   const next7Iso = addDays(todayIso, 7);
 
   const [loans, installments, payments, financeTransactions, openFinanceTransactions] = await Promise.all([
@@ -428,6 +431,9 @@ router.get("/", async (req, res) => {
         totalAmount: true,
         startDate: true,
         status: true,
+        writtenOffAt: true,
+        writtenOffPrincipal: true,
+        writtenOffReceivable: true,
       },
     }),
     prisma.installment.findMany({
@@ -458,6 +464,7 @@ router.get("/", async (req, res) => {
             totalAmount: true,
             paymentMethod: true,
             startDate: true,
+            writtenOffAt: true,
           },
         },
       },
@@ -618,6 +625,23 @@ router.get("/", async (req, res) => {
   });
 
   const disbursedLoans = loans.filter((loan) => loan.status !== LoanStatus.PENDENTE);
+  const lostLoans = loans.filter((loan) => loan.status === LoanStatus.PERDIDO);
+  const lostPrincipal = lostLoans.reduce((sum, loan) => sum + toSafeNumber(loan.writtenOffPrincipal), 0);
+  const lostReceivable = lostLoans.reduce((sum, loan) => sum + toSafeNumber(loan.writtenOffReceivable), 0);
+  const lostPrincipalByMonth = new Map<string, number>();
+  lostLoans.forEach((loan) => {
+    if (!loan.writtenOffAt) return;
+    const monthKey = dateToMonthKey(loan.writtenOffAt);
+    lostPrincipalByMonth.set(
+      monthKey,
+      (lostPrincipalByMonth.get(monthKey) ?? 0) + toSafeNumber(loan.writtenOffPrincipal),
+    );
+    capitalMovements.push({
+      date: dateToIso(loan.writtenOffAt),
+      investedChange: 0,
+      resultChange: -toSafeNumber(loan.writtenOffPrincipal),
+    });
+  });
   const totalOriginated = disbursedLoans.reduce(
     (sum, loan) => sum + toSafeNumber(loan.principalAmount),
     0,
@@ -754,6 +778,7 @@ router.get("/", async (req, res) => {
   const ledgerCashBalance = ledgerAccumulator.cashBalance;
 
   let totalLoaned = 0;
+  const installmentCapitalRisk: Array<{ loanId: number; principalOutstanding: number; isOverdue: boolean }> = [];
   let contractedInterestOutstanding = 0;
   let totalOverdue = 0;
   let totalToReceiveOutstanding = 0;
@@ -795,7 +820,7 @@ router.get("/", async (req, res) => {
   const overdueByDebtor = new Map<number, { debtorName: string; total: number; count: number }>();
 
   installments.forEach((installment) => {
-    if (installment.loan.status === LoanStatus.PENDENTE) {
+    if (installment.loan.status === LoanStatus.PENDENTE || installment.loan.status === LoanStatus.PERDIDO) {
       return;
     }
 
@@ -815,7 +840,13 @@ router.get("/", async (req, res) => {
 
       const dueSplit = resolveInstallmentDueSplit(installment);
       const paidSplit = resolveInstallmentPaymentSplit(installment, Math.min(paidAmount, amount));
-      totalLoaned += Math.max(dueSplit.principalAmount - paidSplit.principalAmount, 0);
+      const principalOutstanding = Math.max(dueSplit.principalAmount - paidSplit.principalAmount, 0);
+      totalLoaned += principalOutstanding;
+      installmentCapitalRisk.push({
+        loanId: installment.loanId,
+        principalOutstanding,
+        isOverdue: current.status === "ATRASADA",
+      });
       contractedInterestOutstanding += Math.max(dueSplit.interestAmount - paidSplit.interestAmount, 0);
     }
 
@@ -891,17 +922,18 @@ router.get("/", async (req, res) => {
 
   const totalToReceive = totalToReceiveOutstanding;
   const totalOpenReceivable = totalToReceive;
+  const capitalAtRisk = computeCapitalAtRisk(installmentCapitalRisk);
   const { delinquencyRate, roiRate } = computePortfolioRates({
     realizedProfit: profitTotal,
     totalOriginated,
-    overdueOutstanding: totalOverdue,
-    totalOutstanding: totalToReceive,
+    overdueOutstanding: capitalAtRisk,
+    totalOutstanding: totalLoaned,
   });
   const { roiRate: portfolioRoiRate } = computePortfolioRates({
     realizedProfit: portfolioProfitTotal,
     totalOriginated,
-    overdueOutstanding: totalOverdue,
-    totalOutstanding: totalToReceive,
+    overdueOutstanding: capitalAtRisk,
+    totalOutstanding: totalLoaned,
   });
   const cashBalance = ledgerCashBalance;
   const { ownerGain, ownerRoiRate } = computeOwnerReturn({
@@ -923,6 +955,7 @@ router.get("/", async (req, res) => {
     received: receivedByMonth.get(monthKey) ?? 0,
     overdue: overdueByMonth.get(monthKey) ?? 0,
     open: openByMonth.get(monthKey) ?? 0,
+    lost: lostPrincipalByMonth.get(monthKey) ?? 0,
   }));
 
   const portfolioChartPoints = monthKeys.map((monthKey) => ({
@@ -933,10 +966,11 @@ router.get("/", async (req, res) => {
     received: portfolioReceivedByMonth.get(monthKey) ?? 0,
     overdue: overdueByMonth.get(monthKey) ?? 0,
     open: openByMonth.get(monthKey) ?? 0,
+    lost: lostPrincipalByMonth.get(monthKey) ?? 0,
   }));
 
   const hasChartData = chartPoints.some(
-    (point) => point.received > 0 || point.overdue > 0 || point.open > 0,
+    (point) => point.loaned > 0 || point.received > 0 || point.overdue > 0 || point.open > 0 || point.lost > 0,
   );
 
   const buildMonthlySeries = (keys: string[], source: Map<string, number>): number[] => (
@@ -978,6 +1012,7 @@ router.get("/", async (req, res) => {
 
     installments.forEach((installment) => {
       if (installment.loan.status === LoanStatus.PENDENTE) return;
+      if (installment.loan.writtenOffAt && dateToIso(installment.loan.writtenOffAt) <= asOfIso) return;
 
       const loanStartIso = dateToIso(installment.loan.startDate);
       if (loanStartIso > asOfIso) return;
@@ -1051,6 +1086,7 @@ router.get("/", async (req, res) => {
   const loanedMonthlyFlows = buildMonthlySeries(sparklineMonthKeys, loanedByMonthAll);
   const profitMonthlyFlows = buildMonthlySeries(sparklineMonthKeys, profitByMonthAll);
   const portfolioProfitMonthlyFlows = buildMonthlySeries(sparklineMonthKeys, portfolioProfitByMonthAll);
+  const portfolioProfitChartMonthlyFlows = buildMonthlySeries(profitChartMonthKeys, portfolioProfitByMonthAll);
   const balanceMonthlyFlows = buildMonthlySeries(sparklineMonthKeys, balanceByMonthAll);
   const totalToReceiveSeries = sparklineMonthKeys.map((monthKey) => sparklineSnapshotByMonth.get(monthKey)?.toReceive ?? 0);
   const totalOverdueSeries = sparklineMonthKeys.map((monthKey) => sparklineSnapshotByMonth.get(monthKey)?.overdue ?? 0);
@@ -1285,7 +1321,7 @@ router.get("/", async (req, res) => {
     profitThisMonth: {
       currentValue: currentPortfolioMonthProfit,
       previousValue: previousPortfolioMonthProfit,
-      series: toSparklinePoints(sparklineMonthKeys, portfolioProfitMonthlyFlows),
+      series: toSparklinePoints(profitChartMonthKeys, portfolioProfitChartMonthlyFlows),
       insight: portfolioProfitAverageInsight,
     },
     roiRate: {
@@ -1524,6 +1560,10 @@ router.get("/", async (req, res) => {
       cashAdjustmentNet,
       capitalInvested,
       totalLoaned,
+      capitalAtRisk,
+      lostPrincipal,
+      lostReceivable,
+      lostLoansCount: lostLoans.length,
       totalOriginated,
       totalToReceive,
       totalOpenReceivable,
@@ -1555,6 +1595,10 @@ router.get("/", async (req, res) => {
     portfolio: {
       kpis: {
         totalLoaned,
+        capitalAtRisk,
+        lostPrincipal,
+        lostReceivable,
+        lostLoansCount: lostLoans.length,
         totalOriginated,
         totalToReceive,
         totalOpenReceivable,

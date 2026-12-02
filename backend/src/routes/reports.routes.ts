@@ -42,7 +42,7 @@ const loansQuerySchema = z.object({
   startDate: isoDateSchema.optional(),
   endDate: isoDateSchema.optional(),
   module: moduleSchema.optional(),
-  loanStatus: z.enum(["all", "PENDENTE", "EM_DIA", "ATRASADO", "QUITADO"]).optional(),
+  loanStatus: z.enum(["all", "PENDENTE", "EM_DIA", "ATRASADO", "QUITADO", "PERDIDO"]).optional(),
   groupBy: z.enum(["day", "week", "month"]).optional(),
 });
 
@@ -427,6 +427,8 @@ router.get("/loans", async (req, res) => {
         installmentsCount: true,
         startDate: true,
         dueDate: true,
+        writtenOffAt: true,
+        writtenOffReceivable: true,
         client: {
           select: {
             name: true,
@@ -467,6 +469,8 @@ router.get("/loans", async (req, res) => {
       installmentsCount: loan.installmentsCount,
       startDate: loan.startDate.toISOString().slice(0, 10),
       dueDate: loan.dueDate.toISOString().slice(0, 10),
+      writtenOffAt: loan.writtenOffAt?.toISOString().slice(0, 10) ?? null,
+      writtenOffReceivable: loan.writtenOffReceivable === null ? null : Number(loan.writtenOffReceivable),
     })),
     installments.map((installment) => ({
       id: installment.id,
@@ -513,6 +517,8 @@ router.get("/loans/export.csv", async (req, res) => {
         installmentsCount: true,
         startDate: true,
         dueDate: true,
+        writtenOffAt: true,
+        writtenOffReceivable: true,
         client: { select: { name: true } },
       },
     }),
@@ -549,6 +555,8 @@ router.get("/loans/export.csv", async (req, res) => {
       installmentsCount: loan.installmentsCount,
       startDate: loan.startDate.toISOString().slice(0, 10),
       dueDate: loan.dueDate.toISOString().slice(0, 10),
+      writtenOffAt: loan.writtenOffAt?.toISOString().slice(0, 10) ?? null,
+      writtenOffReceivable: loan.writtenOffReceivable === null ? null : Number(loan.writtenOffReceivable),
     })),
     installments.map((installment) => ({
       id: installment.id,

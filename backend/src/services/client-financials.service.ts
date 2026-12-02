@@ -14,7 +14,7 @@ const todayIso = () => getIsoTodayInTimeZone(DEFAULT_TIME_ZONE);
 function financialSelect(ownerUserId: number) {
   return {
     id: true, principalAmount: true, totalAmount: true, installmentsCount: true,
-    startDate: true, dueDate: true,
+    startDate: true, dueDate: true, writtenOffAt: true, writtenOffReceivable: true, writtenOffPrincipal: true,
     installments: { where: { ownerUserId }, select: {
       id: true, loanId: true, installmentNumber: true, amount: true, dueDate: true,
       principalAmount: true, interestAmount: true,
@@ -29,7 +29,9 @@ type FinancialLoan = Prisma.LoanGetPayload<{ select: ReturnType<typeof financial
 export function buildClientFinancialReport(loans: FinancialLoan[], today: string) {
   return buildLoansReport(
     loans.map((loan) => ({ ...loan, clientName: "", principalAmount: Number(loan.principalAmount),
-      totalAmount: Number(loan.totalAmount), startDate: iso(loan.startDate), dueDate: iso(loan.dueDate) })),
+      totalAmount: Number(loan.totalAmount), startDate: iso(loan.startDate), dueDate: iso(loan.dueDate),
+      writtenOffAt: loan.writtenOffAt ? iso(loan.writtenOffAt) : null,
+      writtenOffReceivable: loan.writtenOffReceivable === null ? null : Number(loan.writtenOffReceivable) })),
     loans.flatMap((loan) => loan.installments.map((item) => ({ ...item, amount: Number(item.amount),
       principalAmount: item.principalAmount === null ? null : Number(item.principalAmount),
       interestAmount: item.interestAmount === null ? null : Number(item.interestAmount), dueDate: iso(item.dueDate) }))),
@@ -105,10 +107,11 @@ export async function getClientLoansPage(ownerUserId: number, clientId: number, 
     return { rows: loans.map((loan) => {
       const row = byId.get(String(loan.id))!;
       const isRealized = row.status === "QUITADO";
+      const isLost = row.status === "PERDIDO";
       const projectedProfit = round2(Math.max(row.total - row.principal, 0));
       const realizedProfit = round2(Math.max(row.profit, 0));
-      const remainingProfit = round2(Math.max(projectedProfit - realizedProfit, 0));
-      const returnAmount = isRealized ? realizedProfit : projectedProfit;
+      const remainingProfit = isLost ? 0 : round2(Math.max(projectedProfit - realizedProfit, 0));
+      const returnAmount = isLost ? round2(realizedProfit - Number(loan.writtenOffPrincipal ?? 0)) : isRealized ? realizedProfit : projectedProfit;
       const returnPercent = row.principal > 0 ? round2((returnAmount / row.principal) * 100) : 0;
       const paidByInstallment = new Map<number, number>();
       loan.payments.forEach((payment) => {
@@ -121,9 +124,9 @@ export async function getClientLoansPage(ownerUserId: number, clientId: number, 
         (paidByInstallment.get(installment.id) ?? 0) >= Number(installment.amount) - 0.005).length;
       const installmentMinAmount = installmentAmounts.length ? round2(Math.min(...installmentAmounts)) : 0;
       const installmentMaxAmount = installmentAmounts.length ? round2(Math.max(...installmentAmounts)) : 0;
-      return { ...row, returnAmount, returnPercent, returnBasis: isRealized ? "REALIZADO" : "PREVISTO",
+      return { ...row, returnAmount, returnPercent, returnBasis: isRealized || isLost ? "REALIZADO" : "PREVISTO",
         realizedProfit, remainingProfit, installmentsCount: loan.installmentsCount, paidInstallmentsCount,
-        remainingInstallmentsCount: Math.max(loan.installmentsCount - paidInstallmentsCount, 0),
+        remainingInstallmentsCount: isLost ? 0 : Math.max(loan.installmentsCount - paidInstallmentsCount, 0),
         installmentMinAmount, installmentMaxAmount };
     }),
       pagination: { page: safePage, pageSize, totalItems, totalPages } };

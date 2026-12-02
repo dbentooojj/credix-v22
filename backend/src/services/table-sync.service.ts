@@ -121,6 +121,7 @@ function mapClientStatusToUi(value: ClientStatus): string {
 function normalizeLoanStatus(value: unknown): LoanStatus {
   const normalized = normalizeAsciiUpper(value);
 
+  if (normalized === "PERDIDO") return LoanStatus.PERDIDO;
   if (normalized === "ATRASADO") return LoanStatus.ATRASADO;
   if (normalized === "FINALIZADO" || normalized === "QUITADO") return LoanStatus.QUITADO;
   if (normalized === "ATIVO" || normalized === "EM_DIA" || normalized === "EM DIA") return LoanStatus.EM_DIA;
@@ -128,6 +129,7 @@ function normalizeLoanStatus(value: unknown): LoanStatus {
 }
 
 function mapLoanStatusToUi(value: LoanStatus): string {
+  if (value === LoanStatus.PERDIDO) return "Perdido";
   if (value === LoanStatus.ATRASADO) return "Atrasado";
   if (value === LoanStatus.QUITADO) return "Finalizado";
   if (value === LoanStatus.EM_DIA) return "Ativo";
@@ -136,12 +138,14 @@ function mapLoanStatusToUi(value: LoanStatus): string {
 
 function normalizeInstallmentStatus(value: unknown): InstallmentStatus {
   const normalized = normalizeAsciiUpper(value);
+  if (normalized === "PERDIDA" || normalized === "PERDIDO") return InstallmentStatus.PERDIDA;
   if (normalized === "PAGO") return InstallmentStatus.PAGO;
   if (normalized === "ATRASADO") return InstallmentStatus.ATRASADO;
   return InstallmentStatus.PENDENTE;
 }
 
 function mapInstallmentStatusToUi(value: InstallmentStatus): string {
+  if (value === InstallmentStatus.PERDIDA) return "Perdida";
   if (value === InstallmentStatus.PAGO) return "Pago";
   if (value === InstallmentStatus.ATRASADO) return "Atrasado";
   return "Pendente";
@@ -187,6 +191,8 @@ function computeLoanStatusFromInstallments(
   installments: Array<{ status: InstallmentStatus; dueDate: Date; paymentDate: Date | null }>,
 ): LoanStatus {
   if (installments.length === 0) return LoanStatus.PENDENTE;
+
+  if (installments.some((item) => item.status === InstallmentStatus.PERDIDA)) return LoanStatus.PERDIDO;
 
   const allPaid = installments.every((item) => item.status === InstallmentStatus.PAGO);
   if (allPaid) return LoanStatus.QUITADO;
@@ -301,6 +307,10 @@ export async function getTableData(tableName: TableName, ownerUserId: number) {
       first_due_date: toIsoDate(row.firstDueDate),
       due_date: toIsoDate(row.dueDate),
       status: mapLoanStatusToUi(row.status),
+      written_off_at: toIsoDate(row.writtenOffAt),
+      write_off_reason: row.writeOffReason,
+      written_off_principal: row.writtenOffPrincipal ? toSafeNumber(row.writtenOffPrincipal) : null,
+      written_off_receivable: row.writtenOffReceivable ? toSafeNumber(row.writtenOffReceivable) : null,
     }));
   }
 
@@ -528,8 +538,14 @@ export async function replaceTableData(tableName: TableName, rawRows: unknown[],
 
   if (tableName === "loans") {
     const rows = asRows(rawRows);
+    if (rows.some((row) => normalizeAsciiUpper(row.status) === "PERDIDO")) {
+      throw new AppError("Registre a perda pela acao do emprestimo.", 400);
+    }
 
     await prisma.$transaction(async (tx) => {
+      if (await tx.loan.count({ where: { ownerUserId, status: LoanStatus.PERDIDO } })) {
+        throw new AppError("Sincronizacao em massa de emprestimos bloqueada: ha perdas registradas.", 409);
+      }
       const clientIds = new Set(
         (await tx.client.findMany({
           where: { ownerUserId },
@@ -721,8 +737,14 @@ export async function replaceTableData(tableName: TableName, rawRows: unknown[],
   }
 
   const rows = asRows(rawRows);
+  if (rows.some((row) => ["PERDIDA", "PERDIDO"].includes(normalizeAsciiUpper(row.status)))) {
+    throw new AppError("Registre a perda pela acao do emprestimo.", 400);
+  }
 
   await prisma.$transaction(async (tx) => {
+    if (await tx.loan.count({ where: { ownerUserId, status: LoanStatus.PERDIDO } })) {
+      throw new AppError("Sincronizacao em massa de parcelas bloqueada: ha perdas registradas.", 409);
+    }
     const loans = await tx.loan.findMany({
       where: { ownerUserId, client: { ownerUserId } },
       select: { id: true, clientId: true, paymentMethod: true },

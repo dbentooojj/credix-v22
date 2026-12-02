@@ -191,3 +191,28 @@ test("calcula snapshot de emprestimos, inadimplencia e csv", () => {
   assert.match(csv, /"Ana"/);
   assert.match(csv, /"Caio","PENDENTE"/);
 });
+
+test("perda sai do saldo vencido na data da baixa e permanece no historico", () => {
+  const loans: LoanReportLoanInput[] = [{
+    id: 7, clientName: "Lia", principalAmount: 100, totalAmount: 120,
+    installmentsCount: 1, startDate: "2026-01-01", dueDate: "2026-02-01",
+    writtenOffAt: "2026-03-10", writtenOffReceivable: 120,
+  }];
+  const installments: LoanReportInstallmentInput[] = [{
+    id: 71, loanId: 7, installmentNumber: 1, amount: 120, dueDate: "2026-02-01",
+    principalAmount: 100, interestAmount: 20,
+  }];
+  const before = buildLoansReport(loans, installments, [], {
+    startDate: "2026-01-01", endDate: "2026-03-09", loanStatus: "all", groupBy: "month",
+  });
+  const after = buildLoansReport(loans, installments, [], {
+    startDate: "2026-01-01", endDate: "2026-03-10", loanStatus: "all", groupBy: "month",
+  });
+
+  assert.equal(before.summary.overduePortfolioAtEnd, 120);
+  assert.equal(before.exportRows[0].status, "ATRASADO");
+  assert.equal(after.summary.overduePortfolioAtEnd, 0);
+  assert.equal(after.summary.openPortfolioAtEnd, 0);
+  assert.equal(after.exportRows[0].status, "PERDIDO");
+  assert.equal(after.portfolioStatus.items.find((item) => item.status === "PERDIDO")?.amount, 120);
+});

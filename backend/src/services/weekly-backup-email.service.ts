@@ -428,6 +428,7 @@ function pdfV2LoanStatus(status: string): PdfV2StatusBadge {
   const normalized = status.trim().toUpperCase();
   if (normalized === "QUITADO") return { label: "Quitado", tone: "green" };
   if (normalized === "ATRASADO") return { label: "Atrasado", tone: "red" };
+  if (normalized === "PERDIDO") return { label: "Perdido", tone: "amber" };
   if (normalized === "EM_DIA") return { label: "Em dia", tone: "blue" };
   return { label: "Pendente", tone: "amber" };
 }
@@ -436,6 +437,7 @@ function pdfV2InstallmentStatus(status: string): PdfV2StatusBadge {
   const normalized = status.trim().toUpperCase();
   if (normalized === "PAGO") return { label: "Pago", tone: "green" };
   if (normalized === "ATRASADO") return { label: "Atrasado", tone: "red" };
+  if (normalized === "PERDIDA") return { label: "Perdida", tone: "amber" };
   return { label: "Pendente", tone: "amber" };
 }
 

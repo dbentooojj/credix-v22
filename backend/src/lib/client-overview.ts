@@ -32,9 +32,10 @@ export function buildClientOverview<T extends Client>(clients: T[], loans: Loan[
     let openTotal = 0, overdueTotal = 0, overdueCount = 0, pendingCount = 0, maxOverdueDays = 0;
     let scoreRaw = 500;
     for (const item of history) {
+      const isLost = item.status === "PERDIDA" || loanMap.get(item.loanId)?.status === "PERDIDO";
       // Use actual payments, including partial amounts, just like the reports.
       const outstanding = round2(computeOutstandingAmount(item.amount, item.paidAmount));
-      if ((loanMap.get(item.loanId)?.startDate ?? today) <= today && outstanding > 0) {
+      if (!isLost && (loanMap.get(item.loanId)?.startDate ?? today) <= today && outstanding > 0) {
         openTotal = round2(openTotal + outstanding);
         if (item.dueDate < today) {
           overdueCount += 1;
@@ -64,7 +65,7 @@ export function buildClientOverview<T extends Client>(clients: T[], loans: Loan[
     let uiStatus = client.status.toLowerCase() === "ativo" ? "Ativo" : "Inativo";
     if (uiStatus === "Ativo") {
       if (overdueCount > 0) uiStatus = "Atrasado";
-      else if (openTotal === 0 && clientLoans.length > 0 && clientLoans.every((loan) => loan.startDate <= today)) uiStatus = "Quitado";
+      else if (openTotal === 0 && clientLoans.length > 0 && clientLoans.every((loan) => loan.startDate <= today) && !clientLoans.some((loan) => loan.status === "PERDIDO")) uiStatus = "Quitado";
     }
     return { ...client, uiStatus, loansCount: clientLoans.length, openTotal, overdueTotal, overdueCount,
       pendingCount, maxOverdueDays, score: Math.max(0, Math.min(1000, Math.round(scoreRaw))),

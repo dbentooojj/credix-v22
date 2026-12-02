@@ -21,6 +21,7 @@ enum LoanStatus {
   EM_DIA
   ATRASADO
   QUITADO
+  PERDIDO
 }
 
 enum InterestType {
@@ -46,6 +47,7 @@ enum InstallmentStatus {
   PENDENTE
   PAGO
   ATRASADO
+  PERDIDA
 }
 
 enum DailyReceivablesEmailStatus {
@@ -156,6 +158,10 @@ model Loan {
   simulationId      String?        @unique
   simulation        LoanSimulation? @relation(fields: [simulationId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   status            LoanStatus     @default(PENDENTE)
+  writtenOffAt      DateTime?      @db.Date
+  writeOffReason    String?
+  writtenOffPrincipal Decimal?     @db.Decimal(14, 2)
+  writtenOffReceivable Decimal?    @db.Decimal(14, 2)
   observations      String?
   createdAt         DateTime       @default(now())
   updatedAt         DateTime       @updatedAt
