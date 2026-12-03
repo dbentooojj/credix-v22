@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
+import { ArrowUpDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
 
 type Summary = { totalLoaned: number; totalReceived: number; realizedProfit: number; totalOpen: number; loansCount: number; settledLoansCount: number };
 type History = {
@@ -11,6 +11,7 @@ type History = {
 type Result<T> = { clientId: string; data?: T; error?: string; loading: boolean };
 const money = (value: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
 const statuses: Record<string, string> = { PENDENTE: "Pendente", EM_DIA: "Em dia", ATRASADO: "Atrasado", QUITADO: "Quitado", PERDIDO: "Perdido" };
+export type LoanStatusSort = "QUITADO" | "EM_DIA" | "ATRASADO";
 
 async function read<T>(url: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal, cache: "no-store" });
@@ -20,9 +21,9 @@ async function read<T>(url: string, signal: AbortSignal): Promise<T> {
 }
 
 // Shared by the desktop table and mobile card: one set of requests per expansion.
-export function useClientFinancials(clientId: string | null, page: number, pageSize: number) {
+export function useClientFinancials(clientId: string | null, page: number, pageSize: number, sortStatus: LoanStatusSort | null) {
   const [summary, setSummary] = useState<Result<Summary>>({ clientId: "", loading: false });
-  const [history, setHistory] = useState<Result<History>>({ clientId: "", loading: false });
+  const [history, setHistory] = useState<Result<History & { sortStatus: LoanStatusSort | null }>>({ clientId: "", loading: false });
   const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     if (!clientId) return;
@@ -36,12 +37,16 @@ export function useClientFinancials(clientId: string | null, page: number, pageS
   useEffect(() => {
     if (!clientId) return;
     const controller = new AbortController();
-    setHistory({ clientId, loading: true });
-    read<History>(`/api/tables/debtors/${encodeURIComponent(clientId)}/loans?page=${page}&pageSize=${pageSize}`, controller.signal)
-      .then((data) => { if (!controller.signal.aborted) setHistory({ clientId, data, loading: false }); })
-      .catch((error) => { if (!controller.signal.aborted) setHistory({ clientId, error: error.message, loading: false }); });
+    setHistory((current) => ({ clientId, data: current.clientId === clientId ? current.data : undefined, loading: true }));
+    read<History>(`/api/tables/debtors/${encodeURIComponent(clientId)}/loans?page=${page}&pageSize=${pageSize}${sortStatus ? `&sortStatus=${sortStatus}` : ""}`, controller.signal)
+      .then((data) => { if (!controller.signal.aborted) setHistory({ clientId, data: { ...data, sortStatus }, loading: false }); })
+      .catch((error) => {
+        if (!controller.signal.aborted) {
+          setHistory((current) => ({ ...current, error: error.message, loading: false }));
+        }
+      });
     return () => controller.abort();
-  }, [clientId, page, pageSize, attempt]);
+  }, [clientId, page, pageSize, sortStatus, attempt]);
   return {
     summary: summary.clientId === clientId ? summary : { clientId: clientId || "", loading: true },
     history: history.clientId === clientId ? history : { clientId: clientId || "", loading: true },
@@ -49,13 +54,15 @@ export function useClientFinancials(clientId: string | null, page: number, pageS
   };
 }
 
-export function ClientFinancialPanel({ financials, page, pageSize, onPageChange, onPageSizeChange }: {
+export function ClientFinancialPanel({ financials, page, pageSize, onSortStatusChange, onPageChange, onPageSizeChange }: {
   financials: ReturnType<typeof useClientFinancials>; page: number; pageSize: number;
+  onSortStatusChange: () => void;
   onPageChange: (page: number) => void; onPageSizeChange: (size: number) => void;
 }) {
   const { summary, history, retry } = financials;
   const values = summary.data;
   const pagination = history.data?.pagination;
+  const sortStatus = history.data?.sortStatus;
   const buttonClass = "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700 text-slate-400 hover:bg-slate-800 disabled:opacity-40";
   return (
     <div data-client-details className="w-full min-w-0 max-w-full cursor-auto space-y-3 overflow-hidden px-3 pb-3 pt-1 sm:px-4 sm:pb-4" aria-label="Resumo financeiro e histórico do cliente">
@@ -87,13 +94,13 @@ export function ClientFinancialPanel({ financials, page, pageSize, onPageChange,
           </select>
         </label> : null}
       </div>
-      {history.loading ? <p role="status" className="py-4 text-sm text-slate-400">Carregando empréstimos...</p> : null}
+      {history.loading && !history.data ? <p role="status" className="py-4 text-sm text-slate-400">Carregando empréstimos...</p> : null}
       {history.error ? <p role="alert" className="text-sm text-red-400">{history.error} <button onClick={retry} className="underline">Tentar novamente</button></p> : null}
       {history.data ? <>
         {history.data.rows.length === 0 ? <p className="py-4 text-sm text-slate-400">Este cliente ainda não possui empréstimos.</p> : (<>
           <div className="hidden overflow-x-auto md:block">
-            <table className="w-full whitespace-nowrap text-left text-xs text-slate-300">
-              <caption className="sr-only">Empréstimos do cliente, do mais recente para o mais antigo</caption>
+            <table className="w-full whitespace-nowrap text-left text-xs text-slate-300" aria-busy={history.loading}>
+              <caption className="sr-only">Empréstimos do cliente{sortStatus ? `, ordenados por status: ${statuses[sortStatus]} primeiro` : ", do mais recente para o mais antigo"}</caption>
               <thead className="text-slate-400"><tr>
                 <th className="px-2 py-2 font-medium">Data do empréstimo</th>
                 <th className="px-2 py-2 text-right font-medium">Valor emprestado</th>
@@ -101,7 +108,13 @@ export function ClientFinancialPanel({ financials, page, pageSize, onPageChange,
                 <th className="px-2 py-2 text-right font-medium">Retorno</th>
                 <th className="px-2 py-2 text-right font-medium">Total recebido</th>
                 <th className="px-2 py-2 text-right font-medium">Saldo em aberto</th>
-                <th className="px-2 py-2 font-medium">Status</th>
+                <th className="p-0 font-medium" scope="col" aria-sort={sortStatus ? "other" : "none"}>
+                  <button type="button" onClick={onSortStatusChange}
+                    className="group flex w-full cursor-pointer items-center gap-1 px-2 py-2 text-left transition-colors hover:text-blue-500 focus-visible:outline-none">
+                    <span className="underline-offset-2 group-focus-visible:underline">Status</span>
+                    <ArrowUpDown aria-hidden="true" className={`h-3 w-3 shrink-0 ${sortStatus ? "text-blue-500" : "opacity-60 group-hover:opacity-100"}`} />
+                  </button>
+                </th>
               </tr></thead>
               <tbody className="divide-y divide-slate-800/50">{history.data.rows.map((loan) => <tr key={loan.loanId}>
                 <td className="px-2 py-2">{loan.startDate.split("-").reverse().join("/")}</td>

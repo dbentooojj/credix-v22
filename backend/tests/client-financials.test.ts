@@ -142,6 +142,44 @@ test("histórico pagina no servidor com 5/10 registros e desempate estável", as
   assert.ok(first.body.rows[0].startDate > next.body.rows[0].startDate);
 });
 
+test("ordena o histórico por status antes de paginar", async () => {
+  const client = await prisma.client.create({ data: { ownerUserId: userId, name: "Status sort", phone: "1" } });
+  const fixtures = [
+    { status: "QUITADO", dueDate: "2021-01-01", paid: 120 },
+    { status: "EM_DIA", dueDate: "2090-01-01", paid: 0 },
+    { status: "ATRASADO", dueDate: "2021-01-01", paid: 0 },
+    { status: "ATRASADO", dueDate: "2021-01-01", paid: 0 },
+    { status: "ATRASADO", dueDate: "2021-01-01", paid: 0 },
+    { status: "ATRASADO", dueDate: "2021-01-01", paid: 0 },
+  ] as const;
+  for (const [index, fixture] of fixtures.entries()) {
+    const loan = await prisma.loan.create({ data: {
+      ownerUserId: userId, clientId: client.id, principalAmount: 100, totalAmount: 120,
+      installmentsCount: 1, interestRate: 20, startDate: new Date(Date.UTC(2020, 0, index + 1)),
+      firstDueDate: new Date(fixture.dueDate), dueDate: new Date(fixture.dueDate), status: fixture.status,
+    } });
+    const installment = await prisma.installment.create({ data: {
+      ownerUserId: userId, clientId: client.id, loanId: loan.id, installmentNumber: 1, amount: 120,
+      principalAmount: 100, interestAmount: 20, dueDate: new Date(fixture.dueDate),
+      status: fixture.paid ? "PAGO" : "PENDENTE", paymentDate: fixture.paid ? new Date("2021-01-01") : null,
+    } });
+    if (fixture.paid) await prisma.payment.create({ data: {
+      ownerUserId: userId, loanId: loan.id, installmentId: installment.id, amount: fixture.paid,
+      paymentDate: new Date("2021-01-01"), method: "PIX",
+    } });
+  }
+  for (const status of ["QUITADO", "EM_DIA", "ATRASADO"] as const) {
+    const first = await get(`tables/debtors/${client.id}/loans?sortStatus=${status}`);
+    const second = await get(`tables/debtors/${client.id}/loans?sortStatus=${status}&page=2`);
+    assert.equal(first.status, 200);
+    assert.equal(first.body.rows[0].status, status);
+    assert.equal(first.body.rows.length, 5);
+    assert.equal(second.body.rows.length, 1);
+    assert.equal(new Set([...first.body.rows, ...second.body.rows].map((row: any) => row.loanId)).size, 6);
+  }
+  assert.equal((await get(`tables/debtors/${client.id}/loans?sortStatus=INVALIDO`)).status, 400);
+});
+
 test("autenticação, isolamento por usuário e validação dos limites", async () => {
   for (const path of ["tables/debtors/overview", `tables/debtors/${singleId}/loans`, `tables/debtors/${singleId}/financial-summary`]) {
     assert.equal((await get(path, "")).status, 401);

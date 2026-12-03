@@ -1,7 +1,7 @@
 "use client";
 
 import { Fragment, useState, useEffect, useMemo, useCallback, type MouseEvent } from "react";
-import { ClientFinancialPanel, useClientFinancials } from "./ClientFinancialPanel";
+import { ClientFinancialPanel, useClientFinancials, type LoanStatusSort } from "./ClientFinancialPanel";
 import { ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass } from "../../../components/ModalBase";
 import { MobileDataCard, MobileDataCardRow } from "../../../components/MobileDataCard";
 import { PageHeader } from "../../../components/PageHeader";
@@ -120,12 +120,14 @@ export function ClientesClient() {
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [historyPage, setHistoryPage] = useState(1);
   const [historyPageSize, setHistoryPageSize] = useState(5);
-  const financials = useClientFinancials(expandedId, historyPage, historyPageSize);
+  const [historyStatusSort, setHistoryStatusSort] = useState<LoanStatusSort | null>(null);
+  const financials = useClientFinancials(expandedId, historyPage, historyPageSize, historyStatusSort);
 
   function toggleClient(id: string | number) {
     setExpandedId((current) => current === String(id) ? null : String(id));
     setHistoryPage(1);
     setHistoryPageSize(5);
+    setHistoryStatusSort(null);
   }
 
   function handleClientRowClick(event: MouseEvent<HTMLElement>, id: string | number) {
@@ -147,6 +149,10 @@ export function ClientesClient() {
 
   function renderFinancialPanel() {
     return <ClientFinancialPanel financials={financials} page={historyPage} pageSize={historyPageSize}
+      onSortStatusChange={() => {
+        setHistoryStatusSort((current) => current === "QUITADO" ? "EM_DIA" : current === "EM_DIA" ? "ATRASADO" : "QUITADO");
+        setHistoryPage(1);
+      }}
       onPageChange={setHistoryPage} onPageSizeChange={(size) => { setHistoryPageSize(size); setHistoryPage(1); }} />;
   }
 

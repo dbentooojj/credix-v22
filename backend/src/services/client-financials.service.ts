@@ -92,7 +92,10 @@ export async function getClientFinancialSummary(ownerUserId: number, clientId: n
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 });
 }
 
-export async function getClientLoansPage(ownerUserId: number, clientId: number, page: number, pageSize: number) {
+export type ClientLoanStatusSort = "QUITADO" | "EM_DIA" | "ATRASADO";
+const statusSortOrder: ClientLoanStatusSort[] = ["QUITADO", "EM_DIA", "ATRASADO"];
+
+export async function getClientLoansPage(ownerUserId: number, clientId: number, page: number, pageSize: number, sortStatus?: ClientLoanStatusSort) {
   const where = { ownerUserId, clientId };
   // Count and page share a snapshot even if a contract is added/deleted concurrently.
   return prisma.$transaction(async (tx) => {
@@ -100,9 +103,39 @@ export async function getClientLoansPage(ownerUserId: number, clientId: number, 
     const totalItems = await tx.loan.count({ where });
     const totalPages = Math.max(1, Math.ceil(totalItems / pageSize));
     const safePage = Math.min(page, totalPages);
-    const loans = await tx.loan.findMany({ where, select: financialSelect(ownerUserId),
-      orderBy: [{ startDate: "desc" }, { id: "desc" }], skip: (safePage - 1) * pageSize, take: pageSize });
-    const report = buildClientFinancialReport(loans, todayIso());
+    const today = todayIso();
+    let orderedIds: number[] | undefined;
+    if (sortStatus) {
+      const statusRows: Array<{ id: number; startDate: Date; status: string }> = [];
+      let cursor = 0;
+      while (true) {
+        const batch = await tx.loan.findMany({ where: { ...where, id: { gt: cursor } },
+          select: financialSelect(ownerUserId), orderBy: { id: "asc" }, take: 100 });
+        if (!batch.length) break;
+        const statuses = new Map(buildClientFinancialReport(batch, today).exportRows.map((row) => [row.loanId, row.status]));
+        statusRows.push(...batch.map((loan) => ({ id: loan.id, startDate: loan.startDate,
+          status: statuses.get(String(loan.id)) ?? "" })));
+        cursor = batch[batch.length - 1].id;
+        if (batch.length < 100) break;
+      }
+      const first = statusSortOrder.indexOf(sortStatus);
+      const priority = (status: string) => {
+        const index = statusSortOrder.indexOf(status as ClientLoanStatusSort);
+        return index < 0 ? statusSortOrder.length : (index - first + statusSortOrder.length) % statusSortOrder.length;
+      };
+      statusRows.sort((a, b) => priority(a.status) - priority(b.status)
+        || b.startDate.getTime() - a.startDate.getTime() || b.id - a.id);
+      orderedIds = statusRows.slice((safePage - 1) * pageSize, safePage * pageSize).map((row) => row.id);
+    }
+    const loans = sortStatus
+      ? await tx.loan.findMany({ where: { ...where, id: { in: orderedIds ?? [] } }, select: financialSelect(ownerUserId) })
+      : await tx.loan.findMany({ where, select: financialSelect(ownerUserId),
+          orderBy: [{ startDate: "desc" }, { id: "desc" }], skip: (safePage - 1) * pageSize, take: pageSize });
+    if (orderedIds) {
+      const position = new Map(orderedIds.map((id, index) => [id, index]));
+      loans.sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
+    }
+    const report = buildClientFinancialReport(loans, today);
     const byId = new Map(report.exportRows.map((row) => [row.loanId, row]));
     return { rows: loans.map((loan) => {
       const row = byId.get(String(loan.id))!;
@@ -130,5 +163,5 @@ export async function getClientLoansPage(ownerUserId: number, clientId: number, 
         installmentMinAmount, installmentMaxAmount };
     }),
       pagination: { page: safePage, pageSize, totalItems, totalPages } };
-  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 });
 }

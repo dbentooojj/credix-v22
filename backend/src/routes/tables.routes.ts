@@ -37,12 +37,13 @@ router.get("/debtors/:clientId/loans", async (req, res) => {
   const userId = readUserId(req);
   if (!Number.isFinite(userId)) return res.status(401).json({ message: "Nao autenticado" });
   const clientId = z.coerce.number().int().positive().parse(req.params.clientId);
-  const { page, pageSize } = z.object({
+  const { page, pageSize, sortStatus } = z.object({
     page: z.coerce.number().int().positive().max(2147483647).default(1),
     pageSize: z.coerce.number().refine((size) => size === 5 || size === 10, "Use 5 ou 10 registros.").default(5),
+    sortStatus: z.enum(["QUITADO", "EM_DIA", "ATRASADO"]).optional(),
   }).parse(req.query);
   res.setHeader("Cache-Control", "no-store");
-  return res.json(await getClientLoansPage(userId, clientId, page, pageSize));
+  return res.json(await getClientLoansPage(userId, clientId, page, pageSize, sortStatus));
 });
 
 router.get("/:tableName", async (req, res) => {
