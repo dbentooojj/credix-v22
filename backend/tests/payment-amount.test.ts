@@ -165,6 +165,61 @@ test("completa a parcela e recusa pagamento excedente", async () => {
   assert.equal((await pay(1)).status, 400);
 });
 
+test("registra juros na baixa individual e restaura a parcela no estorno", async () => {
+  const originalLoan = await prisma.loan.findUniqueOrThrow({ where: { id: loanId } });
+  const loan = await prisma.loan.create({ data: {
+    ownerUserId: originalLoan.ownerUserId, clientId: originalLoan.clientId,
+    principalAmount: 100, totalAmount: 100, interestRate: 0,
+    installmentsCount: 1, startDate: new Date("2099-01-01"),
+    firstDueDate: new Date("2099-02-01"), dueDate: new Date("2099-02-01"),
+  } });
+  await prisma.financeTransaction.create({ data: {
+    ownerUserId: originalLoan.ownerUserId, financialAccountId,
+    type: "INCOME", amount: 100, category: "Ajuste de caixa",
+    date: new Date("2099-01-01"), description: "Capital de teste", status: "COMPLETED",
+  } });
+  const installment = await prisma.installment.create({ data: {
+    ownerUserId: originalLoan.ownerUserId, clientId: originalLoan.clientId,
+    loanId: loan.id, installmentNumber: 1, amount: 100,
+    principalAmount: 100, interestAmount: 0, dueDate: new Date("2099-02-01"),
+  } });
+  const idempotencyKey = randomUUID();
+  const send = (amount: number, extraAmount: number) => fetch(`${baseUrl}/api/payments`, {
+    method: "POST",
+    headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({
+      loanId: loan.id, installmentId: installment.id, financialAccountId,
+      idempotencyKey, amount, extraAmount, paymentDate: todayIso, method: "PIX",
+    }),
+  });
+
+  assert.equal((await send(60, 10)).status, 400);
+  assert.equal((await send(110, 10)).status, 201);
+  assert.equal((await send(110, 10)).status, 201);
+  assert.equal((await send(110, 5)).status, 409);
+  assert.equal(await prisma.payment.count({ where: { installmentId: installment.id } }), 1);
+  const paid = await prisma.installment.findUniqueOrThrow({ where: { id: installment.id } });
+  const payment = await prisma.payment.findFirstOrThrow({ where: { installmentId: installment.id } });
+  assert.equal(Number(paid.amount), 110);
+  assert.equal(Number(paid.interestAmount), 10);
+  assert.equal(Number(paid.lateFeeAmount), 10);
+  assert.equal(paid.status, "PAGO");
+  assert.equal(Number(payment.amount), 110);
+  assert.equal(Number(payment.lateFeeAmount), 10);
+  const receipt = await prisma.financeTransaction.findFirstOrThrow({ where: { requestKey: idempotencyKey } });
+  assert.equal(Number(receipt.amount), 110);
+
+  const revert = await fetch(`${baseUrl}/api/payments/installments/${installment.id}/revert`, {
+    method: "POST", headers: { cookie },
+  });
+  assert.equal(revert.status, 200, JSON.stringify(await revert.json()));
+  const restored = await prisma.installment.findUniqueOrThrow({ where: { id: installment.id } });
+  assert.equal(Number(restored.amount), 100);
+  assert.equal(Number(restored.interestAmount), 0);
+  assert.equal(Number(restored.lateFeeAmount), 0);
+  assert.equal(restored.status, "PENDENTE");
+});
+
 test("divide o acréscimo entre empréstimos do mesmo cliente e registra um recebimento por parcela", async () => {
   const ownerUserId = (await prisma.loan.findUniqueOrThrow({ where: { id: loanId } })).ownerUserId;
   const clientId = (await prisma.loan.findUniqueOrThrow({ where: { id: loanId } })).clientId;

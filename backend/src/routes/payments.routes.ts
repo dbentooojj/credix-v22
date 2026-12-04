@@ -266,13 +266,14 @@ router.post("/", async (req, res) => {
     throw new AppError("A data do pagamento não pode ser futura.", 400);
   }
   const paymentDate = toDateOnly(payload.paymentDate);
+  const extraCents = Math.round(payload.extraAmount * 100);
 
   const persistPaymentInTransaction = () => prisma.$transaction(async (tx) => {
     await lockFinancialOwner(tx, userId);
     if (payload.idempotencyKey) {
       const repeated = await tx.payment.findUnique({ where: { requestKey: payload.idempotencyKey } });
       if (repeated) {
-        if (repeated.ownerUserId !== userId || repeated.loanId !== payload.loanId || repeated.installmentId !== (payload.installmentId ?? null) || Number(repeated.amount) !== payload.amount || repeated.financialAccountId !== payload.financialAccountId || repeated.paymentDate.toISOString().slice(0, 10) !== paymentDate.toISOString().slice(0, 10) || repeated.method !== payload.method) throw new AppError("Chave de pagamento já utilizada.", 409);
+        if (repeated.ownerUserId !== userId || repeated.loanId !== payload.loanId || repeated.installmentId !== (payload.installmentId ?? null) || Number(repeated.amount) !== payload.amount || Math.round(Number(repeated.lateFeeAmount) * 100) !== extraCents || repeated.financialAccountId !== payload.financialAccountId || repeated.paymentDate.toISOString().slice(0, 10) !== paymentDate.toISOString().slice(0, 10) || repeated.method !== payload.method) throw new AppError("Chave de pagamento já utilizada.", 409);
         return repeated;
       }
       const oldReceipt = await tx.financeTransaction.findUnique({ where: { requestKey: payload.idempotencyKey } });
@@ -291,6 +292,9 @@ router.post("/", async (req, res) => {
     if (loan.status === LoanStatus.PERDIDO) {
       throw new AppError("Emprestimo baixado como perdido nao aceita novos pagamentos.", 409);
     }
+    if (extraCents > 0 && !payload.installmentId) {
+      throw new AppError("Informe a parcela para adicionar juros.", 400);
+    }
 
     if (payload.installmentId) {
       const existingPayments = await tx.payment.findMany({ where: { installmentId: payload.installmentId, ownerUserId: userId } });
@@ -307,8 +311,30 @@ router.post("/", async (req, res) => {
       const paidCents = existingPayments.reduce((sum, item) => sum + Math.round(Number(item.amount) * 100), 0);
       const dueCents = Math.round(Number(installment.amount) * 100);
       const incomingCents = Math.round(payload.amount * 100);
-      if (incomingCents <= 0 || incomingCents > dueCents - paidCents) throw new AppError("Valor acima do saldo restante da parcela.", 400);
-      if (incomingCents < dueCents - paidCents && !payload.idempotencyKey) throw new AppError("Informe a chave de idempotência para pagamento parcial.", 400);
+      const remainingCents = dueCents - paidCents;
+      if (incomingCents <= 0 || incomingCents - extraCents <= 0 || incomingCents - extraCents > remainingCents) {
+        throw new AppError("Valor acima do saldo restante da parcela.", 400);
+      }
+      if (extraCents > 0 && incomingCents - extraCents !== remainingCents) {
+        throw new AppError("Os juros só podem ser adicionados ao quitar a parcela.", 400);
+      }
+      if (incomingCents - extraCents < remainingCents && !payload.idempotencyKey) throw new AppError("Informe a chave de idempotência para pagamento parcial.", 400);
+      if (extraCents > 0) {
+        const originalInterestCents = installment.interestAmount !== null
+          ? Math.round(Number(installment.interestAmount) * 100)
+          : installment.principalAmount !== null
+            ? dueCents - Math.round(Number(installment.principalAmount) * 100)
+            : Math.round(dueCents * Math.max(Number(loan.totalAmount) - Number(loan.principalAmount), 0)
+              / Math.max(Number(loan.totalAmount), 0.01));
+        await tx.installment.update({
+          where: { id: installment.id },
+          data: {
+            amount: (dueCents + extraCents) / 100,
+            lateFeeAmount: (Math.round(Number(installment.lateFeeAmount) * 100) + extraCents) / 100,
+            interestAmount: (originalInterestCents + extraCents) / 100,
+          },
+        });
+      }
     }
 
     const payment = await tx.payment.create({
@@ -319,6 +345,7 @@ router.post("/", async (req, res) => {
             loanId: payload.loanId,
             installmentId: payload.installmentId,
             amount: payload.amount,
+            lateFeeAmount: payload.extraAmount,
             paymentDate,
             method: payload.method as PaymentMethod,
             notes: payload.notes?.trim() || null,

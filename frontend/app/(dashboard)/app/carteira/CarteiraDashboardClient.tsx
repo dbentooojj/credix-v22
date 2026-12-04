@@ -487,6 +487,8 @@ export default function CarteiraDashboardClient() {
   const [overduePage, setOverduePage] = useState(1);
   const [paymentItem, setPaymentItem] = useState<QueueItem | null>(null);
   const [paymentAmount, setPaymentAmount] = useState("");
+  const [paymentAddInterest, setPaymentAddInterest] = useState(false);
+  const [paymentInterest, setPaymentInterest] = useState("");
   const [paymentKey, setPaymentKey] = useState("");
   const { accounts: financialAccounts, refresh: refreshFinancialAccounts } = useFinancialAccounts();
   const [financialAccountId, setFinancialAccountId] = useState<number | null>(null);
@@ -811,6 +813,8 @@ export default function CarteiraDashboardClient() {
   function openPaymentModal(item: QueueItem) {
     setPaymentKey(crypto.randomUUID());
     setPaymentAmount(formatCurrencyInputFromNumber(item.amount));
+    setPaymentAddInterest(false);
+    setPaymentInterest("");
     setFinancialAccountId(null);
     void refreshFinancialAccounts();
     setPaymentItem(item);
@@ -829,8 +833,13 @@ export default function CarteiraDashboardClient() {
 
   async function handleMarkPaid() {
     const parsedAmount = parseCurrencyInput(paymentAmount);
+    const extraAmount = paymentAddInterest ? parseCurrencyInput(paymentInterest) : 0;
     if (!paymentItem || !paymentDate || !financialAccountId || !Number.isFinite(parsedAmount) || parsedAmount <= 0) {
       setPaymentError('Informe o valor, a data e a conta de destino.');
+      return;
+    }
+    if (paymentAddInterest && (!Number.isFinite(extraAmount) || extraAmount <= 0 || Math.abs(parsedAmount - paymentItem.amount) > 0.005)) {
+      setPaymentError('Para adicionar juros, quite o saldo em aberto e informe um valor de juros válido.');
       return;
     }
     if (!isPaymentAmountWithinBalance(paymentAmount, paymentItem.amount)) {
@@ -854,7 +863,8 @@ export default function CarteiraDashboardClient() {
           loanId: paymentItem.loanId,
           financialAccountId,
           installmentId: paymentItem.installmentId,
-          amount: parsedAmount,
+          amount: Math.round((parsedAmount + extraAmount) * 100) / 100,
+          extraAmount,
           idempotencyKey: paymentKey,
           paymentDate,
           method: paymentMethod,
@@ -868,7 +878,7 @@ export default function CarteiraDashboardClient() {
       const fullyPaid = parsedAmount >= paymentItem.amount - 0.005;
       setPaymentItem(null);
       toast.success(
-        fullyPaid ? 'A parcela foi quitada e o saldo em aberto chegou a zero.' : 'O recebimento foi abatido do saldo em aberto.',
+        paymentAddInterest ? 'A parcela foi quitada com os juros informados.' : fullyPaid ? 'A parcela foi quitada e o saldo em aberto chegou a zero.' : 'O recebimento foi abatido do saldo em aberto.',
         fullyPaid ? 'Parcela quitada' : 'Pagamento parcial registrado',
       );
       await fetchDashboard(true);
@@ -878,6 +888,14 @@ export default function CarteiraDashboardClient() {
       setPaymentSaving(false);
     }
   }
+
+  const interestAmount = paymentAddInterest ? parseCurrencyInput(paymentInterest) : 0;
+  const interestValid = !paymentAddInterest || (
+    Number.isFinite(interestAmount)
+    && interestAmount > 0
+    && paymentItem !== null
+    && Math.abs(parseCurrencyInput(paymentAmount) - paymentItem.amount) <= 0.005
+  );
 
   if (loading && !data) return <LoadingState />;
 
@@ -1274,8 +1292,8 @@ export default function CarteiraDashboardClient() {
         footer={(
           <>
             <ModalBtnGhost disabled={paymentSaving} onClick={closePaymentModal}>Cancelar</ModalBtnGhost>
-            <ModalBtnPrimary disabled={paymentSaving || !paymentItem || !isPaymentAmountWithinBalance(paymentAmount, paymentItem.amount)} onClick={() => void handleMarkPaid()} variant="emerald">
-              {paymentSaving ? 'Salvando...' : 'Confirmar recebimento'}
+            <ModalBtnPrimary disabled={paymentSaving || !paymentItem || !isPaymentAmountWithinBalance(paymentAmount, paymentItem.amount) || !interestValid || !financialAccountId} onClick={() => void handleMarkPaid()} variant="emerald">
+              {paymentSaving ? 'Salvando...' : paymentAddInterest && Number.isFinite(interestAmount) ? `Confirmar ${formatCurrency(parseCurrencyInput(paymentAmount) + interestAmount)}` : 'Confirmar recebimento'}
             </ModalBtnPrimary>
           </>
         )}
@@ -1292,6 +1310,42 @@ export default function CarteiraDashboardClient() {
               value={formatCurrency(paymentItem.amount)}
               heading={<div><p className="font-semibold">{paymentItem.debtorName}</p><p className="text-xs">Parcela {paymentItem.installmentNumber}/{paymentItem.loanInstallmentsCount}</p></div>}
             />
+            <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-700">
+              <input
+                type="checkbox"
+                checked={paymentAddInterest}
+                disabled={paymentSaving}
+                onChange={(event) => {
+                  setPaymentAddInterest(event.target.checked);
+                  setPaymentInterest("");
+                  setPaymentError("");
+                }}
+                className="h-4 w-4 accent-blue-600"
+              />
+              Adicionar juros?
+            </label>
+            {paymentAddInterest ? (
+              <ModalField label="Valor dos juros (R$)">
+                <input
+                  className={modalInputClass}
+                  disabled={paymentSaving}
+                  inputMode="decimal"
+                  maxLength={24}
+                  placeholder="0,00"
+                  type="text"
+                  value={paymentInterest}
+                  onChange={(event) => {
+                    setPaymentInterest(formatCurrencyInput(event.target.value));
+                    setPaymentError("");
+                  }}
+                />
+                {paymentAmount && Math.abs(parseCurrencyInput(paymentAmount) - paymentItem.amount) > 0.005 ? (
+                  <span className="mt-1.5 block text-[11px] font-medium normal-case tracking-normal text-red-600">
+                    Para adicionar juros, receba o saldo em aberto integralmente.
+                  </span>
+                ) : null}
+              </ModalField>
+            ) : null}
 
             <ModalField label="Data do recebimento">
               <input className={modalInputClass} disabled={paymentSaving} max={todayInputValue()} onChange={(event) => setPaymentDate(event.target.value)} type="date" value={paymentDate} />
