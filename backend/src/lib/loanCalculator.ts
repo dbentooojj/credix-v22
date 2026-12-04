@@ -242,33 +242,6 @@ function effectiveFactor(days: unknown, dailyRate: unknown): number {
   return Math.pow(1 + safeDailyRate, safeDays);
 }
 
-function simulateEndingBalance(
-  payment: unknown,
-  principal: number,
-  dailyRate: number,
-  startDateIso: string,
-  dueDates: string[],
-): number {
-  if (!startDateIso || dueDates.length === 0) return Number.NaN;
-
-  const paymentAmount = toNumber(payment);
-  let remainingBalance = toNumber(principal);
-  let previousDate = startDateIso;
-
-  for (let index = 0; index < dueDates.length; index += 1) {
-    const dueDateIso = normalizeIsoDateOnly(dueDates[index]);
-    if (!dueDateIso) return Number.NaN;
-
-    const days = diffDaysDateOnly(previousDate, dueDateIso);
-    if (!Number.isFinite(days) || days < 0) return Number.NaN;
-
-    remainingBalance = (remainingBalance * effectiveFactor(days, dailyRate)) - paymentAmount;
-    previousDate = dueDateIso;
-  }
-
-  return remainingBalance;
-}
-
 function solvePaymentBinarySearch(
   principal: number,
   dailyRate: number,
@@ -278,14 +251,25 @@ function solvePaymentBinarySearch(
 ): number {
   if (!Number.isFinite(principal) || principal <= 0 || dueDates.length === 0) return 0;
 
+  // Os fatores entre vencimentos são os mesmos para todos os pagamentos testados.
+  const factors = dueDates.map((date, index) => {
+    const days = diffDaysDateOnly(index === 0 ? startDateIso : dueDates[index - 1], date);
+    return Number.isFinite(days) && days >= 0 ? effectiveFactor(days, dailyRate) : Number.NaN;
+  });
+  function endingBalance(payment: number) {
+    let balance = principal;
+    for (const factor of factors) balance = (balance * factor) - payment;
+    return balance;
+  }
+
   let low = 0;
   let high = Math.max(principal * 10, 1);
-  let balanceAtHigh = simulateEndingBalance(high, principal, dailyRate, startDateIso, dueDates);
+  let balanceAtHigh = endingBalance(high);
 
   let guard = 0;
   while (Number.isFinite(balanceAtHigh) && balanceAtHigh > 0 && guard < 60) {
     high *= 2;
-    balanceAtHigh = simulateEndingBalance(high, principal, dailyRate, startDateIso, dueDates);
+    balanceAtHigh = endingBalance(high);
     guard += 1;
   }
 
@@ -293,7 +277,7 @@ function solvePaymentBinarySearch(
 
   for (let iteration = 0; iteration < Math.max(1, Math.trunc(toNumber(maxIterations))); iteration += 1) {
     const mid = (low + high) / 2;
-    const balance = simulateEndingBalance(mid, principal, dailyRate, startDateIso, dueDates);
+    const balance = endingBalance(mid);
     if (!Number.isFinite(balance)) return Number.NaN;
 
     if (balance > 0) {
