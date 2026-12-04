@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import styles from "./LoanFormModal.module.css";
 import { ModalBalance, ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass, modalLabelClass } from "../../../components/ModalBase";
+import { FilterBar } from "../../../components/FilterBar";
 import { MobileDataCard, MobileDataCardActions, MobileDataCardRow } from "../../../components/MobileDataCard";
 import { PageHeader } from "../../../components/PageHeader";
 import { useToast } from "../../../components/ToastProvider";
@@ -1479,7 +1480,7 @@ export function EmprestimosClient() {
   const isSimulationLoanModal = loanModalMode === "simulation";
   const isLockedLoanModal = isEditingLoanModal && Boolean(selectedLoan?.hasPaidInstallments);
   const simulationsSection = (
-    <div className="mb-6 rounded-2xl border border-slate-800/60 bg-slate-950/80 p-3 shadow-xl backdrop-blur-sm sm:p-5 lg:p-6">
+    <div className="mobile-list-section mb-6 rounded-2xl border border-slate-800/60 bg-slate-950/80 p-3 shadow-xl backdrop-blur-sm sm:p-5 lg:p-6">
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h2 className="text-lg font-bold text-slate-100">Simulacoes salvas</h2>
@@ -1494,7 +1495,7 @@ export function EmprestimosClient() {
         </p>
       </div>
 
-      <div className="mb-5 grid grid-cols-1 gap-4 md:grid-cols-12">
+      <FilterBar className="mb-5 grid grid-cols-1 gap-4 md:grid-cols-12" active={[simulationStatusFilter !== "Todos" && ({ SIMULATED: "Simulada", CONVERTED: "Convertida", DISCARDED: "Descartada" }[simulationStatusFilter] || simulationStatusFilter)]} search={<>
         <div className="md:col-span-8">
           <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Buscar simulação</label>
           <input
@@ -1504,7 +1505,7 @@ export function EmprestimosClient() {
             value={simulationSearch}
             onChange={(event) => setSimulationSearch(event.target.value)}
           />
-        </div>
+        </div> </>}>
         <div className="md:col-span-4">
           <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Status</label>
           <select
@@ -1518,7 +1519,7 @@ export function EmprestimosClient() {
             <option value="DISCARDED">Descartada</option>
           </select>
         </div>
-      </div>
+      </FilterBar>
 
       <div className="hidden overflow-x-auto rounded-xl border border-slate-800 md:block">
         <table className="w-full text-left text-sm text-slate-300">
@@ -1727,7 +1728,7 @@ export function EmprestimosClient() {
   );
 
   return (
-    <div className="w-full max-w-[1600px] mx-auto pb-24 lg:pb-8">
+    <div className="mobile-page w-full max-w-[1600px] mx-auto pb-24 lg:pb-8">
       <PageHeader
         title="Empréstimos"
         actions={(
@@ -1745,7 +1746,7 @@ export function EmprestimosClient() {
       {error && <div role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{error} <button type="button" className="ml-2 underline" onClick={() => void fetchData()}>Recarregar dados</button></div>}
 
       {/* KPIs */}
-      <div className="mb-6 grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="mobile-metrics mb-6 grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-4">
         <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
           <div className="absolute inset-x-0 top-0 h-0.5 bg-[#4F7EF7]" />
           <Hash className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
@@ -1773,7 +1774,7 @@ export function EmprestimosClient() {
       </div>
 
       {false ? (
-        <div className="mb-6 rounded-2xl border border-slate-800/60 bg-slate-950/80 p-3 shadow-xl backdrop-blur-sm sm:p-5 lg:p-6">
+        <div className="mobile-list-section mb-6 rounded-2xl border border-slate-800/60 bg-slate-950/80 p-3 shadow-xl backdrop-blur-sm sm:p-5 lg:p-6">
         <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between">
           <div>
             <h2 className="text-lg font-bold text-slate-100">Simulacoes salvas</h2>
@@ -2018,8 +2019,8 @@ export function EmprestimosClient() {
       ) : null}
 
       {/* Filter and Table */}
-      <div className="mb-6 rounded-2xl border border-slate-800/60 bg-slate-950/80 p-3 sm:p-5 lg:p-6 shadow-xl backdrop-blur-sm">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-4 mb-5">
+      <div className="mobile-list-section mb-6 rounded-2xl border border-slate-800/60 bg-slate-950/80 p-3 sm:p-5 lg:p-6 shadow-xl backdrop-blur-sm">
+        <FilterBar className="grid grid-cols-1 md:grid-cols-12 gap-4 mb-5" active={[statusFilter !== "Todos" && statusFilter]} search={<>
           <div className="md:col-span-5">
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Buscar</label>
             <input
@@ -2029,7 +2030,7 @@ export function EmprestimosClient() {
               value={search}
               onChange={e => setSearch(e.target.value)}
             />
-          </div>
+          </div> </>}>
           <div className="md:col-span-3">
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Status</label>
             <select
@@ -2046,7 +2047,7 @@ export function EmprestimosClient() {
             </select>
           </div>
           <div className="md:col-span-4"></div>
-        </div>
+        </FilterBar>
 
         <div className="hidden overflow-x-auto rounded-xl border border-slate-800 md:block">
           <table className="w-full text-left text-sm text-slate-300">
@@ -2157,7 +2158,7 @@ export function EmprestimosClient() {
                 <MobileDataCard
                   key={loan.id}
                   title={loan.debtor?.name || "Cliente excluido"}
-                  subtitle={subtitle}
+                  subtitle={<><span>#{loan.id} · {loan.createdAt ? new Intl.DateTimeFormat("pt-BR").format(loan.createdAt) : "-"}</span>{subtitle && <span className="block">{subtitle}</span>}</>}
                   badge={(
                     <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadge(loan.uiStatus)}`}>
                       {loan.uiStatus}
@@ -2171,7 +2172,7 @@ export function EmprestimosClient() {
                         title="Visualizar"
                         aria-label={`Visualizar empréstimo #${loan.id}`}
                       >
-                        <Eye className="h-4 w-4" />
+                        <Eye className="h-4 w-4" /> Detalhes
                       </button>
                       {loan.canEdit ? (
                         <button
@@ -2197,10 +2198,8 @@ export function EmprestimosClient() {
                   )}
                 >
                   <div className="grid grid-cols-2 gap-2.5">
-                    <MobileDataCardRow label="ID" value={`#${loan.id}`} />
-                    <MobileDataCardRow label="Data" value={loan.createdAt ? new Intl.DateTimeFormat("pt-BR").format(loan.createdAt) : "-"} />
                     <MobileDataCardRow label="Principal" value={formatCurrency(loan.principal)} />
-                    <MobileDataCardRow label="Total" value={formatCurrency(loan.total)} />
+                    <MobileDataCardRow label="Total contratado" emphasis value={formatCurrency(loan.total)} />
                   </div>
                 </MobileDataCard>
               );

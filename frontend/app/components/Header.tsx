@@ -36,7 +36,7 @@ export function Header({ isOpen, onMenuClick }: { isOpen?: boolean; onMenuClick:
   }
 
   return (
-    <header className="fixed inset-x-0 top-0 z-50 border-b border-slate-200/80 bg-white/88 backdrop-blur-xl shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+    <header className="mobile-header fixed inset-x-0 top-0 z-50 border-b border-slate-200/80 bg-white/88 backdrop-blur-xl shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
       <div className="flex w-full items-center justify-between px-3 py-3 sm:px-5 sm:py-4 lg:px-6">
         <div className="flex shrink-0 items-center gap-1.5">
           <button

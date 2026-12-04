@@ -15,6 +15,7 @@ import {
   DollarSign,
 } from "lucide-react";
 import { ModalBalance, ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass } from "../../../components/ModalBase";
+import { FilterBar } from "../../../components/FilterBar";
 import { MobileDataCard, MobileDataCardRow } from "../../../components/MobileDataCard";
 import { PageHeader } from "../../../components/PageHeader";
 import { useToast } from "../../../components/ToastProvider";
@@ -567,12 +568,12 @@ export function ParcelasClient() {
   }
 
   return (
-    <div className="w-full max-w-[1600px] mx-auto pb-24 lg:pb-8">
+    <div className="mobile-page w-full max-w-[1600px] mx-auto pb-24 lg:pb-8">
       <PageHeader title="Parcelas" />
       {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{loadError} <button type="button" className="ml-2 underline" onClick={() => void fetchData()}>Tentar novamente</button></div>}
 
       {/* KPIs */}
-      <div className="mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+      <div className="mobile-metrics mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
         {/* Recebido no mês */}
         <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
           <div className="absolute inset-x-0 top-0 h-0.5 bg-emerald-500" />
@@ -615,8 +616,8 @@ export function ParcelasClient() {
       </div>
 
       {/* Filtros */}
-      <div className="mb-6 rounded-2xl border border-slate-800/60 bg-slate-950/80 p-3 sm:p-5 lg:p-6 shadow-xl backdrop-blur-sm">
-        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12 mb-5">
+      <div className="mobile-list-section mb-6 rounded-2xl border border-slate-800/60 bg-slate-950/80 p-3 sm:p-5 lg:p-6 shadow-xl backdrop-blur-sm">
+        <FilterBar className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12 mb-5" active={[statusFilter !== "Todos" && statusFilter, clientFilter !== "all" && "Cliente selecionado", dueDateFilter, periodFilter !== "all" && "Período selecionado"]} search={<>
           <div className="md:col-span-2 xl:col-span-3">
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Buscar</label>
             <div className="relative">
@@ -629,7 +630,7 @@ export function ParcelasClient() {
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-          </div>
+          </div> </>}>
           <div className="xl:col-span-2">
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Status</label>
             <select
@@ -686,7 +687,7 @@ export function ParcelasClient() {
               Limpar
             </button>
           </div>
-        </div>
+        </FilterBar>
         {selectedRows.length > 0 && (
           <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
             {selectedRows.length > 30 && <p className="text-sm text-amber-700">Selecione até 30 parcelas por recebimento.</p>}
@@ -861,7 +862,7 @@ export function ParcelasClient() {
                           title="Pagar parcela"
                           aria-label={`Pagar parcela ${inst.installmentNumber} do empréstimo ${inst.loan_id}`}
                         >
-                          <DollarSign className="h-4 w-4" />
+                          <DollarSign className="h-4 w-4" /> Receber
                         </button>
                       )}
                       {hasPayments && inst.uiStatus !== "Perdida" && (
@@ -891,7 +892,7 @@ export function ParcelasClient() {
                     <MobileDataCardRow label="Valor original" value={formatCurrency(inst.originalAmount)} />
                     {inst.lateFeeAmount > 0 && <MobileDataCardRow label="Acréscimo" value={formatCurrency(inst.lateFeeAmount)} />}
                     <MobileDataCardRow label="Recebido" value={formatCurrency(inst.paidAmount)} />
-                    <MobileDataCardRow label="Em aberto" value={formatCurrency(inst.outstandingAmount)} />
+                    <MobileDataCardRow emphasis label="Em aberto" value={formatCurrency(inst.outstandingAmount)} />
                   </div>
                 </MobileDataCard>
               );

@@ -25,7 +25,7 @@ export function PageHeader({
   return (
     <section
       className={cn(
-        "mb-6 flex flex-col gap-4 sm:mb-7",
+        "page-heading mb-6 flex flex-col gap-4 sm:mb-7",
         Boolean(actions) && "sm:flex-row sm:items-end sm:justify-between",
         className,
       )}

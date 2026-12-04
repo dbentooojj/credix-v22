@@ -376,7 +376,7 @@ function QueuePanel({
   renderActions: (item: QueueItem) => ReactNode;
 }) {
   return (
-    <article className="flex h-[460px] min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+    <article className="portfolio-queue flex h-[460px] min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-base font-bold text-slate-900">{title}</h2>
@@ -904,7 +904,7 @@ export default function CarteiraDashboardClient() {
   const hasEvolutionData = evolutionPoints.length > 0;
 
   return (
-    <div className="mx-auto w-full max-w-[1440px] space-y-5 pb-24 lg:pb-8">
+    <div className="mobile-page portfolio-page mx-auto w-full max-w-[1440px] space-y-5 pb-24 lg:pb-8">
       <PageHeader title="Carteira" />
 
       {error ? (
@@ -916,7 +916,7 @@ export default function CarteiraDashboardClient() {
         </div>
       ) : null}
 
-      <section className="overflow-hidden rounded-3xl border border-slate-200 bg-white">
+      <section className="portfolio-balance overflow-hidden rounded-3xl border border-slate-200 bg-white">
         <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-end lg:p-8">
           <div>
             <div className="flex items-center gap-2 text-sm font-medium text-slate-600">
@@ -959,7 +959,7 @@ export default function CarteiraDashboardClient() {
 
       <FinancialAccountsPanel key={kpis.cashBalance} onMovementsChanged={() => setFinancialStatementVersion((current) => current + 1)} />
 
-      <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="portfolio-metrics grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         <MetricCard
           icon={<BriefcaseBusiness className="h-5 w-5" />}
           label="Capital exposto"
@@ -990,7 +990,7 @@ export default function CarteiraDashboardClient() {
         />
       </section>
 
-      <section className="grid gap-4 lg:grid-cols-[1.2fr_.8fr]">
+      <section className="portfolio-analysis grid gap-4 lg:grid-cols-[1.2fr_.8fr]">
         <article className="rounded-2xl border border-rose-200 bg-rose-50/60 p-4 sm:p-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
@@ -1098,7 +1098,7 @@ export default function CarteiraDashboardClient() {
         </article>
       </section>
 
-      <section className="grid gap-3 sm:grid-cols-3">
+      <section className="portfolio-deadlines grid gap-3 sm:grid-cols-3">
         <DeadlineCard
           count={data.dailySummary.dueToday.count}
           icon={<Clock3 className="h-5 w-5" />}

@@ -7,6 +7,7 @@ import { formatCurrencyInput, parseCurrencyInput } from "../../utils/currencyInp
 import { getTodayIsoInAppTimeZone } from "../../utils/dateOnlyStatus";
 import { FinancialAccountSelect, useFinancialAccounts } from "./FinancialAccountSelect";
 import { ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass } from "./ModalBase";
+import { FilterBar } from "./FilterBar";
 import { useToast } from "./ToastProvider";
 
 type Movement = { id: string; financialAccountId: number; type: "income" | "expense"; amount: number; category: string; date: string; createdAt: string; description: string; displayDescription?: string; status: string };
@@ -192,7 +193,7 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
     && date
     && date <= getTodayIsoInAppTimeZone()
   );
-  return <section className="space-y-4 rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
+  return <section className="mobile-accounts space-y-4 rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold text-slate-900">Contas financeiras</h2><div className="flex flex-wrap gap-2">{archivedAccounts.length > 0 && <button className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50" onClick={() => setArchivedOpen(true)}>Arquivadas ({archivedAccounts.length})</button>}<button className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white" onClick={() => openAccount(null)}>Adicionar conta</button><button className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700" onClick={openTransfer}>Transferir</button></div></div>
     {activeAccounts.length > 0
       ? <div className={`grid gap-3 sm:grid-cols-2 ${getAccountGridColumnClass(activeAccounts.length)}`}>{activeAccounts.map((row) => {
@@ -424,13 +425,13 @@ export function FinancialStatementPanel({ compact = false }: { compact?: boolean
     setFilter(null); setStartDate(""); setEndDate(""); setType(""); setCategory(""); setSearchInput(""); setSearch(""); resetPage();
   };
 
-  if (compact) return <section className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
+  if (compact) return <section className="mobile-statement rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
     <div className="flex flex-wrap items-center justify-between gap-3">
       <h2 className="text-lg font-bold text-slate-900">Últimas movimentações</h2>
       <Link href="/app/extrato" className="text-sm font-semibold text-blue-700 hover:underline">Ver extrato completo →</Link>
     </div>
     <div className="mt-5 overflow-hidden rounded-2xl border border-slate-200 divide-y divide-slate-100">
-      {movements.map((row) => <div key={row.id} className="grid gap-1 px-4 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(8rem,0.3fr)_8rem_9rem] sm:items-center sm:gap-4">
+      {movements.map((row) => <div key={row.id} className="statement-row grid gap-1 px-4 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(8rem,0.3fr)_8rem_9rem] sm:items-center sm:gap-4">
         <span className="min-w-0 font-medium text-slate-900 sm:truncate" title={row.displayDescription ?? row.description}>{row.displayDescription ?? row.description}</span>
         <span className="text-xs text-slate-600 sm:text-sm">{accounts.find((account) => account.id === row.financialAccountId)?.name ?? "Conta não encontrada"}</span>
         <span className="text-xs text-slate-500">{row.date.split("-").reverse().join("/")} · {formatMovementTime(row.createdAt)}</span>
@@ -442,25 +443,24 @@ export function FinancialStatementPanel({ compact = false }: { compact?: boolean
     </div>
   </section>;
 
-  return <section className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
+  return <section className="mobile-statement rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold text-slate-900">Movimentações</h2><button type="button" className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" onClick={openExport}>Exportar PDF</button></div>
-    <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+    <FilterBar className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" searchLast active={[startDate && `De ${startDate.split("-").reverse().join("/")}`, endDate && `até ${endDate.split("-").reverse().join("/")}`, filter !== null && accounts.find((row) => row.id === filter)?.name, type === "income" && "Entradas", type === "expense" && "Saídas", category]} search={<form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); setSearch(searchInput.trim()); resetPage(); }}><label className="min-w-0 flex-1 text-xs font-semibold text-slate-600">Buscar<input className={`${statementFilterClass} mt-1`} placeholder="Descrição, cliente ou empréstimo" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} /></label><button type="submit" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Buscar</button></form>}>
       <label className="text-xs font-semibold text-slate-600">Data inicial<input aria-label="Data inicial" type="date" className={`${statementFilterClass} mt-1`} max={endDate || undefined} value={startDate} onChange={(e) => { setStartDate(e.target.value); if (endDate && e.target.value > endDate) setEndDate(e.target.value); resetPage(); }} /></label>
       <label className="text-xs font-semibold text-slate-600">Data final<input aria-label="Data final" type="date" className={`${statementFilterClass} mt-1`} min={startDate || undefined} value={endDate} onChange={(e) => { setEndDate(e.target.value); if (startDate && e.target.value < startDate) setStartDate(e.target.value); resetPage(); }} /></label>
       <label className="text-xs font-semibold text-slate-600">Conta<select aria-label="Filtrar extrato por conta" className={`${statementFilterClass} mt-1`} value={filter ?? ""} onChange={(e) => { setFilter(Number(e.target.value) || null); resetPage(); }}><option value="">Todas as contas</option>{accounts.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
       <label className="text-xs font-semibold text-slate-600">Tipo<select className={`${statementFilterClass} mt-1`} value={type} onChange={(e) => { setType(e.target.value); resetPage(); }}><option value="">Entradas e saídas</option><option value="income">Entradas</option><option value="expense">Saídas</option></select></label>
       <label className="text-xs font-semibold text-slate-600">Categoria<input className={`${statementFilterClass} mt-1`} placeholder="Buscar categoria" value={category} onChange={(e) => { setCategory(e.target.value); resetPage(); }} /></label>
-      <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); setSearch(searchInput.trim()); resetPage(); }}><label className="min-w-0 flex-1 text-xs font-semibold text-slate-600">Buscar<input className={`${statementFilterClass} mt-1`} placeholder="Descrição, cliente ou empréstimo" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} /></label><button type="submit" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Buscar</button></form>
-    </div>
+    </FilterBar>
     <button type="button" className="mt-3 text-xs font-semibold text-blue-700 hover:underline" onClick={clearFilters}>Limpar filtros</button>
-    <div className="mt-5 grid gap-3 sm:grid-cols-3">{[["Entradas", summary.income, "text-emerald-700"], ["Saídas", summary.expense, "text-rose-700"], ["Saldo do período", summary.income - summary.expense, "text-slate-900"]].map(([label, value, color]) => <div key={String(label)} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-xs text-slate-500">{label}</p><p className={`mt-1 text-lg font-bold ${color}`}>{money(Number(value))}</p></div>)}</div>
+    <div className="statement-summary mt-5 grid gap-3 sm:grid-cols-3">{[["Entradas", summary.income, "text-emerald-700"], ["Saídas", summary.expense, "text-rose-700"], ["Saldo do período", summary.income - summary.expense, "text-slate-900"]].map(([label, value, color]) => <div key={String(label)} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-xs text-slate-500">{label}</p><p className={`mt-1 text-lg font-bold ${color}`}>{money(Number(value))}</p></div>)}</div>
     <div aria-busy={loadingMovements} className="mt-5 space-y-6">
       {movementsByDate.map(([movementDate, rows], groupIndex) => {
         const dailyTotal = rows.reduce((total, row) => total + (row.type === "income" ? row.amount : -row.amount), 0);
         const dateHeaderClass = statementDateHeaderClasses[groupIndex % statementDateHeaderClasses.length];
 
-        return <div key={movementDate} className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className={`flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-3 ${dateHeaderClass}`}>
+        return <div key={movementDate} className="statement-day overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <div className={`statement-date flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-3 ${dateHeaderClass}`}>
           <span className="text-sm font-bold capitalize">{formatMovementDate(movementDate)}</span>
           <span className="text-xs font-medium text-slate-600">
             {rows.length} {rows.length === 1 ? "movimentação" : "movimentações"}
@@ -473,7 +473,7 @@ export function FinancialStatementPanel({ compact = false }: { compact?: boolean
         <div className="hidden grid-cols-[minmax(0,1fr)_minmax(8rem,0.35fr)_6rem_9rem] gap-4 border-b border-slate-200 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 sm:grid">
           <span>Descrição</span><span>Conta</span><span>Horário</span><span className="text-right">Valor</span>
         </div>
-        <div className="divide-y divide-slate-100">{rows.map((row) => <div key={row.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-1 px-4 py-2.5 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(8rem,0.35fr)_6rem_9rem] sm:items-center sm:gap-4">
+        <div className="divide-y divide-slate-100">{rows.map((row) => <div key={row.id} className="statement-row grid grid-cols-[minmax(0,1fr)_auto] gap-1 px-4 py-2.5 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(8rem,0.35fr)_6rem_9rem] sm:items-center sm:gap-4">
           <span className="min-w-0 font-medium text-slate-900 sm:truncate" title={row.displayDescription ?? row.description}>{row.displayDescription ?? row.description}</span>
           <span className="text-xs font-medium text-slate-900 sm:text-sm">{accounts.find((account) => account.id === row.financialAccountId)?.name ?? "Conta não encontrada"}</span>
           <span className="text-xs font-medium text-slate-900 sm:text-sm">{formatMovementTime(row.createdAt)}</span>

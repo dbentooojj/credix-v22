@@ -3,6 +3,7 @@
 import { Fragment, useState, useEffect, useMemo, useCallback, type MouseEvent } from "react";
 import { ClientFinancialPanel, useClientFinancials, type LoanStatusSort } from "./ClientFinancialPanel";
 import { ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass } from "../../../components/ModalBase";
+import { FilterBar } from "../../../components/FilterBar";
 import { MobileDataCard, MobileDataCardRow } from "../../../components/MobileDataCard";
 import { PageHeader } from "../../../components/PageHeader";
 import { useToast } from "../../../components/ToastProvider";
@@ -354,7 +355,7 @@ export function ClientesClient() {
   }
 
   return (
-    <div className="w-full max-w-[1600px] mx-auto pb-24 lg:pb-8">
+    <div className="mobile-page w-full max-w-[1600px] mx-auto pb-24 lg:pb-8">
       <PageHeader
         title="Clientes"
         actions={(
@@ -367,7 +368,7 @@ export function ClientesClient() {
       {error && <div role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{error} <button type="button" className="ml-2 underline" onClick={() => void fetchData()}>Recarregar dados</button></div>}
 
       {/* KPIs */}
-      <div className="mb-6 grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mobile-metrics mb-6 grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
           <div className="absolute inset-x-0 top-0 h-0.5 bg-[#4F7EF7]" />
           <UsersIcon className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
@@ -395,8 +396,8 @@ export function ClientesClient() {
       </div>
 
       {/* Filtros */}
-      <div className="mb-6 rounded-2xl border border-slate-800/60 bg-slate-950/80 p-3 sm:p-5 lg:p-6 shadow-xl backdrop-blur-sm">
-        <div className="grid grid-cols-1 md:grid-cols-12 md:gap-4 gap-4 mb-5">
+      <div className="mobile-list-section mb-6 rounded-2xl border border-slate-800/60 bg-slate-950/80 p-3 sm:p-5 lg:p-6 shadow-xl backdrop-blur-sm">
+        <FilterBar className="grid grid-cols-1 md:grid-cols-12 md:gap-4 gap-4 mb-5" active={[statusFilter !== "Todos" && statusFilter, sortBy !== "name" && "Ordenação personalizada"]} search={<>
           <div className="md:col-span-4">
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Buscar</label>
             <input
@@ -406,7 +407,7 @@ export function ClientesClient() {
               value={search}
               onChange={(e) => setSearch(e.target.value)}
             />
-          </div>
+          </div> </>}>
           <div className="md:col-span-3">
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Status</label>
             <select
@@ -452,7 +453,7 @@ export function ClientesClient() {
               <FilterXIcon className="h-4 w-4" /> Limpar filtros
             </button>
           </div>
-        </div>
+        </FilterBar>
 
         {/* Tabela */}
         <div className="hidden overflow-x-auto rounded-xl border border-slate-800 md:block">
@@ -643,7 +644,7 @@ export function ClientesClient() {
                     </div>
                   )}
                 >
-                  <div className="space-y-2">
+                  <div className="record-client-grid">
                     <MobileDataCardRow
                       label="Situação"
                       value={(
@@ -668,6 +669,7 @@ export function ClientesClient() {
                     </div>
                     <MobileDataCardRow
                       label="Total em aberto"
+                      emphasis
                       value={<>{formatCurrency(debtor.openTotal)}{debtor.overdueTotal > 0 ? <div className="mt-1 text-xs text-red-400">{formatCurrency(debtor.overdueTotal)} vencidos</div> : null}</>}
                       className="bg-slate-50"
                     />

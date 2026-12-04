@@ -31,7 +31,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
         />
 
         <main
-          className={`min-w-0 flex-1 w-full p-3 pb-24 transition-all duration-300 ease-out sm:p-5 lg:p-6 lg:pb-8 xl:p-8 ${
+          className={`mobile-main min-w-0 flex-1 w-full p-3 pb-24 transition-all duration-300 ease-out sm:p-5 lg:p-6 lg:pb-8 xl:p-8 ${
             isSidebarCollapsed ? "lg:ml-0" : "lg:ml-[272px]"
           }`}
         >
