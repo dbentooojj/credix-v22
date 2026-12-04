@@ -129,6 +129,7 @@ export type LoanReportInstallmentInput = {
   installmentNumber: number;
   amount: number;
   dueDate: string;
+  lateFeeAmount?: number;
   principalAmount?: number | null;
   interestAmount?: number | null;
 };
@@ -139,6 +140,7 @@ export type LoanReportPaymentInput = {
   installmentId?: string | number | null;
   amount: number;
   paymentDate: string;
+  lateFeeAmount?: number;
 };
 
 export type LoansReportSummary = {
@@ -594,8 +596,20 @@ function resolveInstallmentPaymentSplit(
   installment: LoanReportInstallmentInput,
   loan: LoanReportLoanInput,
   paymentAmount: number,
+  paymentLateFee = 0,
 ) {
-  return normalizeInstallmentSplit(round2(paymentAmount), resolveInstallmentDueSplit(installment, loan));
+  const fee = round2(Math.max(paymentLateFee, 0));
+  const baseAmount = round2(Math.max(installment.amount - (installment.lateFeeAmount ?? 0), 0));
+  const basePayment = round2(Math.max(paymentAmount - fee, 0));
+  const baseInstallment = { ...installment, amount: baseAmount,
+    interestAmount: installment.interestAmount == null ? null
+      : round2(Math.max(installment.interestAmount - (installment.lateFeeAmount ?? 0), 0)) };
+  const dueSplit = resolveInstallmentDueSplit(baseInstallment, loan);
+  const principalAmount = baseAmount > 0 ? round2(basePayment * dueSplit.principalAmount / baseAmount) : 0;
+  return normalizeInstallmentSplit(round2(paymentAmount), {
+    principalAmount,
+    interestAmount: round2(paymentAmount - principalAmount),
+  });
 }
 
 function loanStatusMatchesFilter(status: LoanReportStatus, filter: LoanReportStatusFilter) {
@@ -664,6 +678,7 @@ export function buildLoansReport(
       loanId,
       installmentNumber: Math.max(1, Math.trunc(toSafeNumber(installment.installmentNumber) || 1)),
       amount: round2(toSafeNumber(installment.amount)),
+      lateFeeAmount: round2(toSafeNumber(installment.lateFeeAmount)),
       principalAmount: installment.principalAmount ?? null,
       interestAmount: installment.interestAmount ?? null,
     };
@@ -694,6 +709,7 @@ export function buildLoansReport(
         ? String(payment.installmentId)
         : null,
       amount: round2(toSafeNumber(payment.amount)),
+      lateFeeAmount: round2(toSafeNumber(payment.lateFeeAmount)),
     };
 
     if (normalized.installmentId) {
@@ -744,14 +760,16 @@ export function buildLoansReport(
     loanInstallments.forEach((installment) => {
       const installmentPayments = paymentsByInstallment.get(String(installment.id)) ?? [];
       let paidByEnd = 0;
+      let feesChargedByEnd = 0;
 
       installmentPayments.forEach((payment) => {
         if (payment.paymentDate > filters.endDate) return;
 
         paidByEnd = round2(paidByEnd + payment.amount);
+        feesChargedByEnd = round2(feesChargedByEnd + (payment.lateFeeAmount ?? 0));
         receivedToEnd = round2(receivedToEnd + payment.amount);
 
-        const paymentSplit = resolveInstallmentPaymentSplit(installment, loan, payment.amount);
+        const paymentSplit = resolveInstallmentPaymentSplit(installment, loan, payment.amount, payment.lateFeeAmount);
         profitToEnd = round2(profitToEnd + paymentSplit.interestAmount);
 
         if (isIsoWithinRange(payment.paymentDate, filters.startDate, filters.endDate)) {
@@ -762,7 +780,8 @@ export function buildLoansReport(
 
       if (!startedByEnd || writtenOffByEnd) return;
 
-      const outstandingAtEnd = round2(Math.max(installment.amount - paidByEnd, 0));
+      const effectiveAmountAtEnd = round2(installment.amount - (installment.lateFeeAmount ?? 0) + feesChargedByEnd);
+      const outstandingAtEnd = round2(Math.max(effectiveAmountAtEnd - paidByEnd, 0));
       if (outstandingAtEnd <= EPSILON) return;
 
       if (installment.dueDate < filters.endDate) {
@@ -846,7 +865,7 @@ export function buildLoansReport(
       const installment = installmentMap.get(payment.installmentId);
       const loan = loanMap.get(payment.loanId);
       if (installment && loan) {
-        profit = resolveInstallmentPaymentSplit(installment, loan, payment.amount).interestAmount;
+        profit = resolveInstallmentPaymentSplit(installment, loan, payment.amount, payment.lateFeeAmount).interestAmount;
       }
     }
 

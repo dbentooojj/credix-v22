@@ -339,6 +339,8 @@ export async function getTableData(tableName: TableName, ownerUserId: number) {
       due_date: toIsoDate(row.dueDate),
       payment_date: toIsoDate(row.paymentDate),
       amount: amountCents / 100,
+      late_fee_amount: toSafeNumber(row.lateFeeAmount),
+      original_amount: (amountCents - Math.round(toSafeNumber(row.lateFeeAmount) * 100)) / 100,
       paid_amount: paidCents / 100,
       outstanding_amount: Math.max(amountCents - paidCents, 0) / 100,
       principal_amount: row.principalAmount ? toSafeNumber(row.principalAmount) : null,
@@ -786,6 +788,7 @@ export async function replaceTableData(tableName: TableName, rawRows: unknown[],
           dueDate: toDateOnly(row.due_date ?? row.dueDate ?? new Date()),
           paymentDate: status === InstallmentStatus.PAGO ? toDateOnly(row.payment_date ?? row.paymentDate ?? new Date()) : null,
           amount: toSafeNumber(row.amount),
+          lateFeeAmount: toSafeNumber(row.late_fee_amount ?? row.lateFeeAmount ?? 0),
           principalAmount: (() => {
             const raw = row.principal_amount ?? row.principalAmount;
             if (raw === null || raw === undefined || raw === "") return null;
@@ -819,6 +822,7 @@ export async function replaceTableData(tableName: TableName, rawRows: unknown[],
         dueDate: true,
         paymentDate: true,
         amount: true,
+        lateFeeAmount: true,
         principalAmount: true,
         interestAmount: true,
         status: true,
@@ -854,6 +858,7 @@ export async function replaceTableData(tableName: TableName, rawRows: unknown[],
             && sameDateOnly(nextInstallment.dueDate, persistedInstallment.dueDate)
             && sameDateOnly(nextInstallment.paymentDate, persistedInstallment.paymentDate)
             && sameMoney(nextInstallment.amount, persistedInstallment.amount)
+            && sameMoney(nextInstallment.lateFeeAmount, persistedInstallment.lateFeeAmount)
             && sameNullableMoney(nextInstallment.principalAmount, persistedInstallment.principalAmount)
             && sameNullableMoney(nextInstallment.interestAmount, persistedInstallment.interestAmount)
             && nextInstallment.status === persistedInstallment.status
@@ -911,6 +916,7 @@ export async function replaceTableData(tableName: TableName, rawRows: unknown[],
           dueDate: row.dueDate,
           paymentDate: row.paymentDate,
           amount: row.amount,
+          lateFeeAmount: row.lateFeeAmount,
           principalAmount: row.principalAmount,
           interestAmount: row.interestAmount,
           status: row.status,
@@ -925,6 +931,7 @@ export async function replaceTableData(tableName: TableName, rawRows: unknown[],
           dueDate: row.dueDate,
           paymentDate: row.paymentDate,
           amount: row.amount,
+          lateFeeAmount: row.lateFeeAmount,
           principalAmount: row.principalAmount,
           interestAmount: row.interestAmount,
           status: row.status,

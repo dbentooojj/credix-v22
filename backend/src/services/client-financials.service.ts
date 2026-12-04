@@ -17,10 +17,10 @@ function financialSelect(ownerUserId: number) {
     startDate: true, dueDate: true, writtenOffAt: true, writtenOffReceivable: true, writtenOffPrincipal: true,
     installments: { where: { ownerUserId }, select: {
       id: true, loanId: true, installmentNumber: true, amount: true, dueDate: true,
-      principalAmount: true, interestAmount: true,
+      principalAmount: true, interestAmount: true, lateFeeAmount: true,
     } },
     payments: { where: { ownerUserId }, select: {
-      id: true, loanId: true, installmentId: true, amount: true, paymentDate: true,
+      id: true, loanId: true, installmentId: true, amount: true, lateFeeAmount: true, paymentDate: true,
     } },
   } satisfies Prisma.LoanSelect;
 }
@@ -33,10 +33,11 @@ export function buildClientFinancialReport(loans: FinancialLoan[], today: string
       writtenOffAt: loan.writtenOffAt ? iso(loan.writtenOffAt) : null,
       writtenOffReceivable: loan.writtenOffReceivable === null ? null : Number(loan.writtenOffReceivable) })),
     loans.flatMap((loan) => loan.installments.map((item) => ({ ...item, amount: Number(item.amount),
+      lateFeeAmount: Number(item.lateFeeAmount),
       principalAmount: item.principalAmount === null ? null : Number(item.principalAmount),
       interestAmount: item.interestAmount === null ? null : Number(item.interestAmount), dueDate: iso(item.dueDate) }))),
     loans.flatMap((loan) => loan.payments.map((payment) => ({ ...payment,
-      amount: Number(payment.amount), paymentDate: iso(payment.paymentDate) }))),
+      amount: Number(payment.amount), lateFeeAmount: Number(payment.lateFeeAmount), paymentDate: iso(payment.paymentDate) }))),
     { startDate: "0001-01-01", endDate: today, loanStatus: "all", groupBy: "month" },
   );
 }

@@ -62,6 +62,7 @@ type InstallmentWithRefs = {
   dueDate: Date;
   paymentMethod: PaymentMethod | null;
   amount: Prisma.Decimal;
+  lateFeeAmount: Prisma.Decimal;
   principalAmount: Prisma.Decimal | null;
   interestAmount: Prisma.Decimal | null;
   client: {
@@ -377,19 +378,20 @@ function resolveInstallmentDueSplit(installment: InstallmentWithRefs): Installme
 function resolveInstallmentPaymentSplit(
   installment: InstallmentWithRefs,
   paymentAmount: number,
+  paymentLateFee = 0,
 ): InstallmentPaymentSplit {
   const safePaymentAmount = round2(Math.max(paymentAmount, 0));
   if (safePaymentAmount <= 0) {
     return { principalAmount: 0, interestAmount: 0 };
   }
 
-  const installmentAmount = toSafeNumber(installment.amount);
+  const installmentAmount = Math.max(toSafeNumber(installment.amount) - toSafeNumber(installment.lateFeeAmount), 0);
   if (installmentAmount <= 0) {
-    return { principalAmount: safePaymentAmount, interestAmount: 0 };
+    return { principalAmount: 0, interestAmount: safePaymentAmount };
   }
 
   const dueSplit = resolveInstallmentDueSplit(installment);
-  const ratio = safePaymentAmount / installmentAmount;
+  const ratio = Math.max(safePaymentAmount - paymentLateFee, 0) / installmentAmount;
   const principalAmount = round2(dueSplit.principalAmount * ratio);
 
   return normalizeInstallmentSplit(safePaymentAmount, {
@@ -446,6 +448,7 @@ router.get("/", async (req, res) => {
         dueDate: true,
         paymentMethod: true,
         amount: true,
+        lateFeeAmount: true,
         principalAmount: true,
         interestAmount: true,
         client: {
@@ -476,6 +479,7 @@ router.get("/", async (req, res) => {
         loanId: true,
         installmentId: true,
         amount: true,
+        lateFeeAmount: true,
         paymentDate: true,
       },
     }),
@@ -486,7 +490,7 @@ router.get("/", async (req, res) => {
   const monthKeySet = new Set(monthKeys);
   const installmentById = new Map(installments.map((installment) => [installment.id, installment]));
   const paymentByInstallment = new Map<number, number>();
-  const paymentMetaByInstallment = new Map<number, Array<{ amount: number; paymentDateIso: string }>>();
+  const paymentMetaByInstallment = new Map<number, Array<{ amount: number; lateFeeAmount: number; paymentDateIso: string }>>();
   const receivedByMonth = new Map<string, number>();
   const receivedByMonthAll = new Map<string, number>();
   const portfolioReceivedByMonth = new Map<string, number>();
@@ -672,6 +676,7 @@ router.get("/", async (req, res) => {
       const paymentHistory = paymentMetaByInstallment.get(payment.installmentId) ?? [];
       paymentHistory.push({
         amount: paymentAmount,
+        lateFeeAmount: toSafeNumber(payment.lateFeeAmount),
         paymentDateIso,
       });
       paymentMetaByInstallment.set(payment.installmentId, paymentHistory);
@@ -695,7 +700,7 @@ router.get("/", async (req, res) => {
         return;
       }
 
-      const paymentSplit = resolveInstallmentPaymentSplit(installment, paymentAmount);
+      const paymentSplit = resolveInstallmentPaymentSplit(installment, paymentAmount, toSafeNumber(payment.lateFeeAmount));
       capitalMovements.push({ date: paymentDateIso, investedChange: 0, resultChange: paymentSplit.interestAmount });
       applyPortfolioReceipt({
         receivedAmount: paymentAmount,
@@ -1021,19 +1026,20 @@ router.get("/", async (req, res) => {
       const installmentAmount = toSafeNumber(installment.amount);
       const paymentHistory = paymentMetaByInstallment.get(installment.id) ?? [];
       const paidAmountAtReference = computePaidAmountAtReference(paymentHistory, asOfIso);
-      const outstandingAtReference = Math.max(installmentAmount - paidAmountAtReference, 0);
+      const feesChargedAtReference = paymentHistory.filter((payment) => payment.paymentDateIso <= asOfIso)
+        .reduce((sum, payment) => sum + payment.lateFeeAmount, 0);
+      const effectiveAmountAtReference = installmentAmount - toSafeNumber(installment.lateFeeAmount) + feesChargedAtReference;
+      const outstandingAtReference = Math.max(effectiveAmountAtReference - paidAmountAtReference, 0);
       if (outstandingAtReference <= 0) return;
 
       toReceiveAtReference += outstandingAtReference;
       openReceivableAtReference += outstandingAtReference;
 
       const dueSplit = resolveInstallmentDueSplit(installment);
-      const paidSplit = resolveInstallmentPaymentSplit(
-        installment,
-        Math.min(paidAmountAtReference, installmentAmount),
-      );
+      const paidPrincipalAtReference = paymentHistory.filter((payment) => payment.paymentDateIso <= asOfIso)
+        .reduce((sum, payment) => sum + resolveInstallmentPaymentSplit(installment, payment.amount, payment.lateFeeAmount).principalAmount, 0);
       totalLoanedAtReference += Math.max(
-        dueSplit.principalAmount - paidSplit.principalAmount,
+        dueSplit.principalAmount - paidPrincipalAtReference,
         0,
       );
 

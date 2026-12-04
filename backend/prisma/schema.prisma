@@ -218,6 +218,7 @@ model Installment {
   dueDate          DateTime          @db.Date
   paymentDate      DateTime?         @db.Date
   amount           Decimal           @db.Decimal(14, 2)
+  lateFeeAmount    Decimal           @default(0) @db.Decimal(14, 2)
   principalAmount  Decimal?          @db.Decimal(14, 2)
   interestAmount   Decimal?          @db.Decimal(14, 2)
   status           InstallmentStatus @default(PENDENTE)
@@ -262,6 +263,7 @@ model Payment {
   requestKey String? @unique
   installment   Installment?  @relation(fields: [installmentId], references: [id], onDelete: SetNull, onUpdate: Cascade)
   amount        Decimal       @db.Decimal(14, 2)
+  lateFeeAmount Decimal       @default(0) @db.Decimal(14, 2)
   paymentDate   DateTime      @db.Date
   method        PaymentMethod
   notes         String?

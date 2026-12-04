@@ -13,7 +13,8 @@ import { DEFAULT_TIME_ZONE, getIsoTodayInTimeZone, isDateBeforeTodayInTimeZone }
 import { AppError } from "../middleware/error-handler";
 import { requireAuthApi } from "../middleware/auth";
 import { prisma } from "../lib/prisma";
-import { createPaymentSchema } from "../schemas/payments.schemas";
+import { createBulkPaymentSchema, createPaymentSchema } from "../schemas/payments.schemas";
+import { splitExtraCents } from "../lib/bulk-payment";
 import { assertAvailableBalance, lockFinancialOwner, requireActiveAccount } from "../lib/financial-accounts";
 
 const router = Router();
@@ -130,12 +131,128 @@ router.get("/", async (req, res) => {
       installmentId: payment.installmentId,
       debtorId: payment.loan.clientId,
       amount: Number(payment.amount),
+      lateFeeAmount: Number(payment.lateFeeAmount),
       paymentDate: payment.paymentDate.toISOString().slice(0, 10),
       method: payment.method,
       notes: payment.notes,
       createdAt: payment.createdAt,
     })),
   });
+});
+
+router.post("/bulk", async (req, res) => {
+  const userId = readUserId(req);
+  if (!Number.isFinite(userId)) return res.status(401).json({ message: "Nao autenticado" });
+  const payload = createBulkPaymentSchema.parse(req.body);
+  if (payload.paymentDate > getIsoTodayInTimeZone(DEFAULT_TIME_ZONE)) {
+    throw new AppError("A data do pagamento não pode ser futura.", 400);
+  }
+  const paymentDate = toDateOnly(payload.paymentDate);
+  const sortedIds = [...payload.installmentIds].sort((left, right) => left - right);
+  const extraCents = Math.round(payload.extraAmount * 100);
+  const feeById = splitExtraCents(extraCents, sortedIds);
+  const keys = sortedIds.map((id) => `${payload.idempotencyKey}:${id}`);
+
+  const persist = () => prisma.$transaction(async (tx) => {
+    await lockFinancialOwner(tx, userId);
+    const repeated = await tx.payment.findMany({ where: { requestKey: { in: keys } } });
+    if (repeated.length) {
+      const valid = repeated.length === sortedIds.length && repeated.every((payment) => (
+        payment.ownerUserId === userId
+        && payment.installmentId !== null
+        && sortedIds.includes(payment.installmentId)
+        && Number(payment.lateFeeAmount) === (feeById.get(payment.installmentId) ?? 0) / 100
+        && payment.financialAccountId === payload.financialAccountId
+        && payment.paymentDate.toISOString().slice(0, 10) === payload.paymentDate
+        && payment.method === payload.method
+      ));
+      if (!valid) throw new AppError("Chave de pagamento já utilizada.", 409);
+      return repeated.map((payment) => payment.id);
+    }
+    if (await tx.financeTransaction.count({ where: { requestKey: { in: keys } } })) {
+      throw new AppError("Pagamento desta chave já foi estornado.", 409);
+    }
+
+    await requireActiveAccount(tx, userId, payload.financialAccountId);
+    const installments = await tx.installment.findMany({
+      where: { id: { in: sortedIds }, ownerUserId: userId },
+      include: { loan: { select: { status: true, principalAmount: true, totalAmount: true } }, payments: { select: { amount: true } } },
+    });
+    if (installments.length !== sortedIds.length) throw new AppError("Uma ou mais parcelas não foram encontradas.", 404);
+    const clientId = installments[0].clientId;
+    const dueDate = installments[0].dueDate.toISOString().slice(0, 10);
+    if (installments.some((item) => item.clientId !== clientId || item.dueDate.toISOString().slice(0, 10) !== dueDate)) {
+      throw new AppError("Selecione parcelas do mesmo cliente e vencimento.", 400);
+    }
+    if (installments.some((item) => item.status === InstallmentStatus.PERDIDA || item.loan.status === LoanStatus.PERDIDO)) {
+      throw new AppError("Parcelas baixadas como perda não podem ser recebidas.", 409);
+    }
+
+    const paymentIds: number[] = [];
+    for (const item of installments.sort((left, right) => left.id - right.id)) {
+      const dueCents = Math.round(Number(item.amount) * 100);
+      const paidCents = item.payments.reduce((sum, payment) => sum + Math.round(Number(payment.amount) * 100), 0);
+      const remainingCents = dueCents - paidCents;
+      if (remainingCents <= 0 || item.status === InstallmentStatus.PAGO) {
+        throw new AppError("A seleção contém uma parcela já quitada.", 409);
+      }
+      const feeCents = feeById.get(item.id) ?? 0;
+      const amountCents = remainingCents + feeCents;
+      const originalInterestCents = item.interestAmount !== null
+        ? Math.round(Number(item.interestAmount) * 100)
+        : item.principalAmount !== null
+          ? dueCents - Math.round(Number(item.principalAmount) * 100)
+          : Math.round(dueCents * Math.max(Number(item.loan.totalAmount) - Number(item.loan.principalAmount), 0)
+            / Math.max(Number(item.loan.totalAmount), 0.01));
+      const requestKey = `${payload.idempotencyKey}:${item.id}`;
+      await tx.installment.update({ where: { id: item.id }, data: {
+        amount: (dueCents + feeCents) / 100,
+        lateFeeAmount: (Math.round(Number(item.lateFeeAmount) * 100) + feeCents) / 100,
+        interestAmount: (originalInterestCents + feeCents) / 100,
+        status: InstallmentStatus.PAGO,
+        paymentDate,
+        paymentMethod: payload.method as PaymentMethod,
+        notes: payload.notes?.trim() || null,
+      } });
+      const payment = await tx.payment.create({ data: {
+        ownerUserId: userId,
+        financialAccountId: payload.financialAccountId,
+        requestKey,
+        loanId: item.loanId,
+        installmentId: item.id,
+        amount: amountCents / 100,
+        lateFeeAmount: feeCents / 100,
+        paymentDate,
+        method: payload.method as PaymentMethod,
+        notes: payload.notes?.trim() || "Recebimento em grupo",
+      } });
+      paymentIds.push(payment.id);
+      await upsertInstallmentIncomeTransaction(tx, {
+        ownerUserId: userId,
+        financialAccountId: payload.financialAccountId,
+        installmentId: item.id,
+        paymentId: payment.id,
+        requestKey,
+        loanId: item.loanId,
+        amount: amountCents / 100,
+        date: paymentDate,
+      });
+    }
+    for (const loanId of new Set(installments.map((item) => item.loanId))) {
+      await refreshLoanStatus(tx, loanId, userId);
+    }
+    return paymentIds;
+  }, { timeout: 30000 });
+
+  let paymentIds: number[];
+  try {
+    paymentIds = await persist();
+  } catch (error) {
+    if (!isPaymentIdUniqueViolation(error)) throw error;
+    await syncPaymentIdSequence(prisma);
+    paymentIds = await persist();
+  }
+  return res.status(201).json({ message: "Pagamento em grupo registrado", data: { paymentIds } });
 });
 
 router.post("/", async (req, res) => {
@@ -284,6 +401,9 @@ router.post("/installments/:installmentId/revert", async (req, res) => {
         id: true,
         loanId: true,
         dueDate: true,
+        amount: true,
+        lateFeeAmount: true,
+        interestAmount: true,
       },
     });
 
@@ -294,6 +414,7 @@ router.post("/installments/:installmentId/revert", async (req, res) => {
     if (loan?.status === LoanStatus.PERDIDO) throw new AppError("Emprestimo baixado como perdido nao pode ter pagamentos estornados.", 409);
 
     const paymentsToRevert = await tx.payment.findMany({ where: { ownerUserId: userId, installmentId } });
+    const revertedFeeCents = paymentsToRevert.reduce((sum, payment) => sum + Math.round(Number(payment.lateFeeAmount) * 100), 0);
     const byAccount = new Map<number, number>();
     for (const payment of paymentsToRevert) {
       if (payment.financialAccountId) byAccount.set(payment.financialAccountId, (byAccount.get(payment.financialAccountId) ?? 0) + Number(payment.amount));
@@ -314,6 +435,10 @@ router.post("/installments/:installmentId/revert", async (req, res) => {
     await tx.installment.update({
       where: { id: installmentId },
       data: {
+        amount: (Math.round(Number(installment.amount) * 100) - revertedFeeCents) / 100,
+        lateFeeAmount: (Math.round(Number(installment.lateFeeAmount) * 100) - revertedFeeCents) / 100,
+        interestAmount: installment.interestAmount === null ? null
+          : (Math.round(Number(installment.interestAmount) * 100) - revertedFeeCents) / 100,
         status: revertedStatus,
         paymentDate: null,
         paymentMethod: null,

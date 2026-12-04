@@ -164,3 +164,120 @@ test("completa a parcela e recusa pagamento excedente", async () => {
   assert.equal(row.outstanding_amount, 0);
   assert.equal((await pay(1)).status, 400);
 });
+
+test("divide o acréscimo entre empréstimos do mesmo cliente e registra um recebimento por parcela", async () => {
+  const ownerUserId = (await prisma.loan.findUniqueOrThrow({ where: { id: loanId } })).ownerUserId;
+  const clientId = (await prisma.loan.findUniqueOrThrow({ where: { id: loanId } })).clientId;
+  const ids: number[] = [];
+  const loanIds: number[] = [];
+  for (let index = 0; index < 4; index++) {
+    const loan = await prisma.loan.create({ data: {
+      ownerUserId, clientId, principalAmount: 750, totalAmount: 750, interestRate: 0,
+      installmentsCount: 1, startDate: new Date("2099-01-01"),
+      firstDueDate: new Date("2099-03-01"), dueDate: new Date("2099-03-01"),
+    } });
+    loanIds.push(loan.id);
+    const installment = await prisma.installment.create({ data: {
+      ownerUserId, clientId, loanId: loan.id, installmentNumber: 1,
+      amount: 750, principalAmount: 750, interestAmount: 0, dueDate: new Date("2099-03-01"),
+    } });
+    ids.push(installment.id);
+  }
+  const key = randomUUID();
+  const body = { installmentIds: ids, financialAccountId, extraAmount: 1000, paymentDate: todayIso, method: "PIX", idempotencyKey: key };
+  const send = (payload: typeof body) => fetch(`${baseUrl}/api/payments/bulk`, {
+    method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify(payload),
+  });
+
+  const invalid = await send({ ...body, installmentIds: [ids[0], installmentId] });
+  assert.equal(invalid.status, 400);
+  assert.equal(await prisma.payment.count({ where: { installmentId: ids[0] } }), 0);
+
+  const [response, concurrentResponse] = await Promise.all([send(body), send(body)]);
+  assert.equal(response.status, 201);
+  assert.equal(concurrentResponse.status, 201);
+  const result = await response.json();
+  assert.equal(result.data.paymentIds.length, 4);
+  assert.equal((await send(body)).status, 201);
+  assert.equal(await prisma.payment.count({ where: { installmentId: { in: ids } } }), 4);
+  const installments = await prisma.installment.findMany({ where: { id: { in: ids } }, orderBy: { id: "asc" } });
+  const payments = await prisma.payment.findMany({ where: { installmentId: { in: ids } }, orderBy: { installmentId: "asc" } });
+  assert.ok(installments.every((item) => Number(item.amount) === 1000 && Number(item.lateFeeAmount) === 250 && item.status === "PAGO"));
+  assert.ok(payments.every((payment) => Number(payment.amount) === 1000 && Number(payment.lateFeeAmount) === 250));
+  assert.equal(await prisma.financeTransaction.count({ where: { ownerUserId, requestKey: { startsWith: key } } }), 4);
+  assert.ok((await prisma.loan.findMany({ where: { id: { in: loanIds } } })).every((loan) => Number(loan.totalAmount) === 750 && loan.status === "QUITADO"));
+
+  const revert = await fetch(`${baseUrl}/api/payments/installments/${ids[0]}/revert`, { method: "POST", headers: { cookie } });
+  assert.equal(revert.status, 200);
+  const restored = await prisma.installment.findUniqueOrThrow({ where: { id: ids[0] } });
+  assert.equal(Number(restored.amount), 750);
+  assert.equal(Number(restored.lateFeeAmount), 0);
+  assert.equal(Number(restored.interestAmount), 0);
+  assert.equal(restored.status, "PENDENTE");
+});
+
+test("divide centavos restantes de forma estável", () => {
+  const { splitExtraCents } = require("../src/lib/bulk-payment") as typeof import("../src/lib/bulk-payment");
+  assert.deepEqual([...splitExtraCents(100001, [4, 2, 3, 1])], [[1, 25001], [2, 25000], [3, 25000], [4, 25000]]);
+});
+
+test("recusa lotes acima do limite e desfaz o lote se uma parcela já estiver paga", async () => {
+  const base = await prisma.loan.findUniqueOrThrow({ where: { id: loanId } });
+  const loan = await prisma.loan.create({ data: {
+    ownerUserId: base.ownerUserId, clientId: base.clientId, principalAmount: 200,
+    totalAmount: 200, interestRate: 0, installmentsCount: 2,
+    startDate: new Date("2099-01-01"), firstDueDate: new Date("2099-05-01"),
+    dueDate: new Date("2099-05-01"),
+    installments: { create: [1, 2].map((number) => ({
+      ownerUserId: base.ownerUserId, clientId: base.clientId,
+      installmentNumber: number, amount: 100, principalAmount: 100, interestAmount: 0,
+      dueDate: new Date("2099-05-01"), status: number === 2 ? "PAGO" as const : "PENDENTE" as const,
+    })) },
+  }, include: { installments: { orderBy: { id: "asc" } } } });
+  const ids = loan.installments.map((item) => item.id);
+  const transactionCountBefore = await prisma.financeTransaction.count();
+  const send = (installmentIds: number[]) => fetch(`${baseUrl}/api/payments/bulk`, {
+    method: "POST", headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ installmentIds, financialAccountId, extraAmount: 10,
+      paymentDate: todayIso, method: "PIX", idempotencyKey: randomUUID() }),
+  });
+  assert.equal((await send(Array.from({ length: 31 }, (_,index) => index + 1))).status, 400);
+  assert.equal((await send([ids[0], 2147483647])).status, 404);
+  assert.equal((await send(ids)).status, 409);
+  const unchanged = await prisma.installment.findUniqueOrThrow({ where: { id: ids[0] } });
+  assert.equal(unchanged.status, "PENDENTE");
+  assert.equal(Number(unchanged.amount), 100);
+  assert.equal(Number(unchanged.lateFeeAmount), 0);
+  assert.equal(await prisma.payment.count({ where: { installmentId: { in: ids } } }), 0);
+  assert.equal(await prisma.financeTransaction.count(), transactionCountBefore);
+});
+
+test("recebe o saldo restante de uma parcela parcial junto com outra parcela", async () => {
+  const base = await prisma.loan.findUniqueOrThrow({ where: { id: loanId } });
+  const ids: number[] = [];
+  for (let index = 0; index < 2; index++) {
+    const loan = await prisma.loan.create({ data: {
+      ownerUserId: base.ownerUserId, clientId: base.clientId, principalAmount: 500, totalAmount: 500,
+      interestRate: 0, installmentsCount: 1, startDate: new Date("2099-01-01"),
+      firstDueDate: new Date("2099-04-01"), dueDate: new Date("2099-04-01"),
+    } });
+    const installment = await prisma.installment.create({ data: {
+      ownerUserId: base.ownerUserId, clientId: base.clientId, loanId: loan.id,
+      installmentNumber: 1, amount: 500, principalAmount: 500, interestAmount: 0, dueDate: new Date("2099-04-01"),
+    } });
+    ids.push(installment.id);
+  }
+  const firstLoanId = (await prisma.installment.findUniqueOrThrow({ where: { id: ids[0] } })).loanId;
+  const partial = await fetch(`${baseUrl}/api/payments`, { method: "POST", headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ loanId: firstLoanId, installmentId: ids[0], financialAccountId,
+      amount: 200, paymentDate: todayIso, method: "PIX", idempotencyKey: randomUUID() }) });
+  assert.equal(partial.status, 201);
+  const group = await fetch(`${baseUrl}/api/payments/bulk`, { method: "POST", headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ installmentIds: ids, financialAccountId, extraAmount: 100,
+      paymentDate: todayIso, method: "PIX", idempotencyKey: randomUUID() }) });
+  assert.equal(group.status, 201);
+  const rows = await prisma.installment.findMany({ where: { id: { in: ids } }, include: { payments: true }, orderBy: { id: "asc" } });
+  assert.deepEqual(rows.map((row) => Number(row.amount)), [550, 550]);
+  assert.deepEqual(rows.map((row) => row.payments.reduce((sum, payment) => sum + Number(payment.amount), 0)), [550, 550]);
+  assert.deepEqual(rows.map((row) => Number(row.lateFeeAmount)), [50, 50]);
+});

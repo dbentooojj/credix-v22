@@ -47,8 +47,9 @@ type Installment = {
   outstanding_amount?: number | string;
   due_date?: string;
   status?: string;
-  payment_method?: string;
   paid_at?: string;
+  late_fee_amount?: number | string;
+  original_amount?: number | string;
 };
 
 type Payment = { id: number; installmentId: number | null; amount: number; paymentDate: string };
@@ -159,8 +160,9 @@ export function ParcelasClient() {
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Todos");
   const [clientFilter, setClientFilter] = useState("all");
+  const [dueDateFilter, setDueDateFilter] = useState("");
+  const [selectedIds, setSelectedIds] = useState<number[]>([]);
   const [periodFilter, setPeriodFilter] = useState("all");
-  const [paymentMethodFilter, setPaymentMethodFilter] = useState("Todas");
   const [sortBy, setSortBy] = useState("due_date");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
   const [page, setPage] = useState(1);
@@ -168,6 +170,10 @@ export function ParcelasClient() {
 
   // Modal state
   const [showPayModal, setShowPayModal] = useState(false);
+  const [showBulkModal, setShowBulkModal] = useState(false);
+  const [bulkAddInterest, setBulkAddInterest] = useState(false);
+  const [bulkExtra, setBulkExtra] = useState("");
+  const [bulkKey, setBulkKey] = useState("");
   const [showRevertModal, setShowRevertModal] = useState(false);
   const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [selectedInst, setSelectedInst] = useState<any>(null);
@@ -181,9 +187,9 @@ export function ParcelasClient() {
   const [actionLoading, setActionLoading] = useState(false);
 
   useEffect(() => {
-    if (!showPayModal || payMethod !== "DINHEIRO" || financialAccountId !== null) return;
+    if ((!showPayModal && !showBulkModal) || payMethod !== "DINHEIRO" || financialAccountId !== null) return;
     setFinancialAccountId(findCashAccountId(financialAccounts));
-  }, [financialAccountId, financialAccounts, payMethod, showPayModal]);
+  }, [financialAccountId, financialAccounts, payMethod, showPayModal, showBulkModal]);
 
   const fetchData = useCallback(async () => {
     try {
@@ -231,6 +237,66 @@ export function ParcelasClient() {
     setPayMethod("PIX");
     setPayNotes("");
     setShowPayModal(true);
+  }
+
+  function openBulkModal() {
+    if (selectedRows.length < 1) return;
+    if (selectedRows.length > 30) {
+      toast.error("Selecione até 30 parcelas por recebimento.", "Limite de parcelas");
+      return;
+    }
+    setBulkKey(crypto.randomUUID());
+    setBulkAddInterest(false);
+    setBulkExtra("");
+    setFinancialAccountId(null);
+    void refreshFinancialAccounts();
+    setPayDate(getTodayIsoInAppTimeZone());
+    setPayMethod("PIX");
+    setPayNotes("");
+    setShowBulkModal(true);
+  }
+
+  async function handleBulkPay() {
+    if (selectedRows.length > 30) {
+      toast.error("Selecione até 30 parcelas por recebimento.", "Limite de parcelas");
+      return;
+    }
+    const extra = bulkAddInterest && bulkExtra.trim() ? parseCurrencyInput(bulkExtra) : 0;
+    if (selectedRows.length < 1 || !financialAccountId || !payDate || !Number.isFinite(extra) || (bulkAddInterest && extra <= 0)) {
+      toast.error("Selecione as parcelas e informe uma conta e um acréscimo válido.", "Dados incompletos");
+      return;
+    }
+    if (payDate > businessDate) {
+      toast.error("A data do pagamento não pode ser futura.", "Data inválida");
+      return;
+    }
+    setActionLoading(true);
+    try {
+      const response = await fetch("/api/payments/bulk", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          installmentIds: selectedRows.map((row) => Number(row.id)),
+          financialAccountId,
+          extraAmount: extra,
+          idempotencyKey: bulkKey,
+          paymentDate: payDate,
+          method: payMethod,
+          notes: payNotes.trim() || undefined,
+        }),
+      });
+      await readJsonOrThrow(response, "Não foi possível registrar o pagamento em grupo.");
+      setShowBulkModal(false);
+      setSelectedIds([]);
+      await fetchData();
+      toast.success(bulkAddInterest
+        ? "As parcelas foram quitadas e os juros foram distribuídos entre elas."
+        : "As parcelas selecionadas foram quitadas.", "Pagamento registrado");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível registrar o pagamento em grupo.", "Falha ao registrar pagamento");
+    } finally {
+      setActionLoading(false);
+    }
   }
 
   function openRevertModal(inst: any) {
@@ -327,6 +393,8 @@ export function ParcelasClient() {
       const debtor = loan ? debtors.find((d) => sameId(d.id, loan.debtor_id)) : undefined;
       const dueDate = parseDateValue(inst.due_date);
       const amount = Number(inst.amount || 0);
+      const lateFeeAmount = Number(inst.late_fee_amount || 0);
+      const originalAmount = Number(inst.original_amount ?? amount - lateFeeAmount);
       const paymentsPaidAmount = payments
         .filter((payment) => Number(payment.installmentId) === Number(inst.id))
         .reduce((sum, payment) => sum + Number(payment.amount), 0);
@@ -347,6 +415,8 @@ export function ParcelasClient() {
         debtor,
         dueDate,
         amount,
+        lateFeeAmount,
+        originalAmount,
         paidAmount,
         outstandingAmount,
         isPartiallyPaid,
@@ -397,9 +467,8 @@ export function ParcelasClient() {
     if (clientFilter !== "all") {
       result = result.filter((i) => sameId(i.debtor?.id, clientFilter));
     }
-
-    if (paymentMethodFilter !== "Todas") {
-      result = result.filter((i) => i.payment_method === paymentMethodFilter);
+    if (dueDateFilter) {
+      result = result.filter((i) => String(i.due_date ?? "").slice(0, 10) === dueDateFilter);
     }
 
     if (periodFilter !== "all") {
@@ -453,7 +522,24 @@ export function ParcelasClient() {
     });
 
     return result;
-  }, [enriched, search, statusFilter, clientFilter, periodFilter, paymentMethodFilter, sortBy, sortDir]);
+  }, [enriched, search, statusFilter, clientFilter, dueDateFilter, periodFilter, sortBy, sortDir]);
+
+  const eligibleRows = clientFilter === "all" || !dueDateFilter ? [] : enriched.filter((item) =>
+    sameId(item.debtor?.id, clientFilter)
+    && String(item.due_date ?? "").slice(0, 10) === dueDateFilter
+    && item.outstandingAmount > 0.005 && item.uiStatus !== "Pago" && item.uiStatus !== "Perdida");
+  const selectedRows = eligibleRows.filter((item) => selectedIds.includes(Number(item.id)));
+  const showSelectionColumn = clientFilter !== "all" && Boolean(dueDateFilter);
+  const selectableIds = new Set(eligibleRows.map((item) => Number(item.id)));
+  const filteredSelectableIds = filtered
+    .filter((item) => selectableIds.has(Number(item.id)))
+    .map((item) => Number(item.id));
+  const selectedFilteredCount = filteredSelectableIds.filter((id) => selectedIds.includes(id)).length;
+  const allFilteredSelected = filteredSelectableIds.length > 0
+    && selectedFilteredCount === filteredSelectableIds.length;
+  const selectedBalance = selectedRows.reduce((sum, item) => sum + Math.round(item.outstandingAmount * 100), 0) / 100;
+  const bulkExtraValue = bulkAddInterest && bulkExtra.trim() ? parseCurrencyInput(bulkExtra) : 0;
+  const bulkExtraValid = !bulkAddInterest || (Number.isFinite(bulkExtraValue) && bulkExtraValue > 0);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPageSafe = Math.min(Math.max(1, page), totalPages);
@@ -474,8 +560,9 @@ export function ParcelasClient() {
     setSearch("");
     setStatusFilter("Todos");
     setClientFilter("all");
+    setDueDateFilter("");
+    setSelectedIds([]);
     setPeriodFilter("all");
-    setPaymentMethodFilter("Todas");
     setPage(1);
   }
 
@@ -563,13 +650,19 @@ export function ParcelasClient() {
             <select
               className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none"
               value={clientFilter}
-              onChange={(e) => { setClientFilter(e.target.value); setPage(1); }}
+              onChange={(e) => { setClientFilter(e.target.value); setSelectedIds([]); setPage(1); }}
             >
               <option value="all">Todos os clientes</option>
               {clientOptions.map(([id, name]) => (
                 <option key={id} value={id}>{name}</option>
               ))}
             </select>
+          </div>
+          <div className="xl:col-span-2">
+            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Vencimento</label>
+            <input type="date" value={dueDateFilter}
+              onChange={(event) => { setDueDateFilter(event.target.value); setSelectedIds([]); setPage(1); }}
+              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none" />
           </div>
           <div className="xl:col-span-2">
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Período</label>
@@ -585,21 +678,6 @@ export function ParcelasClient() {
               <option value="last30">Últimos 30 dias</option>
             </select>
           </div>
-          <div className="xl:col-span-2">
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Forma de pagamento</label>
-            <select
-              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none"
-              value={paymentMethodFilter}
-              onChange={(e) => { setPaymentMethodFilter(e.target.value); setPage(1); }}
-            >
-              <option value="Todas">Todas</option>
-              <option value="Pix">Pix</option>
-              <option value="Dinheiro">Dinheiro</option>
-              <option value="Transferência">Transferência</option>
-              <option value="Cartão">Cartão</option>
-              <option value="Outro">Outro</option>
-            </select>
-          </div>
           <div className="xl:col-span-1 flex items-end">
             <button
               onClick={clearFilters}
@@ -609,18 +687,45 @@ export function ParcelasClient() {
             </button>
           </div>
         </div>
+        {selectedRows.length > 0 && (
+          <div className="mb-3 flex flex-wrap items-center justify-end gap-3">
+            {selectedRows.length > 30 && <p className="text-sm text-amber-700">Selecione até 30 parcelas por recebimento.</p>}
+            <button type="button" onClick={openBulkModal} disabled={selectedRows.length > 30}
+              className="rounded-lg bg-emerald-600 px-3 py-2 text-sm font-semibold text-white hover:bg-emerald-500 disabled:cursor-not-allowed disabled:opacity-50">
+              Receber selecionadas ({selectedRows.length})
+            </button>
+          </div>
+        )}
 
         {/* Tabela */}
-        <div className="mb-3 flex items-center justify-end">
-          <span className="text-sm text-slate-400">
-            Resultados: <strong className="text-slate-200">{filtered.length}</strong>
-          </span>
-        </div>
-
         <div className="hidden overflow-x-auto rounded-xl border border-slate-800 md:block">
-          <table className="w-full text-left text-sm text-slate-300" style={{ minWidth: 1280 }}>
+          <table className="w-full text-left text-sm text-slate-300" style={{ minWidth: showSelectionColumn ? 1280 : 1180 }}>
             <thead className="bg-slate-900/80 text-xs font-semibold uppercase tracking-wider text-slate-400">
               <tr>
+                {showSelectionColumn && (
+                  <th scope="col" className="px-3 py-3">
+                    <label className="inline-flex cursor-pointer items-center gap-2">
+                      <input
+                        type="checkbox"
+                        aria-label="Selecionar todas as parcelas disponíveis no filtro atual"
+                        title="Selecionar todas as parcelas disponíveis no filtro atual, incluindo outras páginas"
+                        checked={allFilteredSelected}
+                        disabled={loading || filteredSelectableIds.length === 0}
+                        ref={(input) => {
+                          if (input) input.indeterminate = selectedFilteredCount > 0 && !allFilteredSelected;
+                        }}
+                        onChange={(event) => {
+                          const checked = event.target.checked;
+                          setSelectedIds((current) => checked
+                            ? Array.from(new Set([...current, ...filteredSelectableIds]))
+                            : current.filter((id) => !filteredSelectableIds.includes(id)));
+                        }}
+                        className="h-4 w-4 accent-blue-600 disabled:cursor-not-allowed"
+                      />
+                      Selecionar
+                    </label>
+                  </th>
+                )}
                 <th className="px-4 py-3 cursor-pointer hover:bg-slate-800 transition-colors" onClick={() => toggleSort("client")}>
                   Cliente {renderSortIcon("client")}
                 </th>
@@ -646,19 +751,32 @@ export function ParcelasClient() {
             </thead>
             <tbody className="divide-y divide-slate-800/60 bg-slate-900/20">
               {loading ? (
-                <tr><td colSpan={9} className="py-8 text-center text-slate-500">Carregando parcelas...</td></tr>
+                <tr><td colSpan={showSelectionColumn ? 10 : 9} className="py-8 text-center text-slate-500">Carregando parcelas...</td></tr>
               ) : pageRows.length === 0 ? (
-                <tr><td colSpan={9} className="py-8 text-center text-slate-500">Nenhuma parcela encontrada.</td></tr>
+                <tr><td colSpan={showSelectionColumn ? 10 : 9} className="py-8 text-center text-slate-500">Nenhuma parcela encontrada.</td></tr>
               ) : (
                 pageRows.map((inst) => (
                   <tr key={inst.id} className="transition-colors hover:bg-slate-800/40">
+                    {showSelectionColumn && (
+                      <td className="px-3 py-4">
+                        <input type="checkbox" aria-label={`Selecionar parcela ${inst.installmentNumber} do empréstimo ${inst.loan_id}`}
+                          disabled={!dueDateFilter || inst.outstandingAmount <= 0.005 || inst.uiStatus === "Pago" || inst.uiStatus === "Perdida"}
+                          checked={selectedRows.some((item) => sameId(item.id, inst.id))}
+                          onChange={(event) => setSelectedIds((current) => event.target.checked
+                            ? [...current, Number(inst.id)] : current.filter((id) => id !== Number(inst.id)))}
+                          className="h-4 w-4 accent-blue-600" />
+                      </td>
+                    )}
                     <td className="px-4 py-4">
                       <div className="font-semibold text-slate-100">{inst.debtor?.name || "-"}</div>
                     </td>
                     <td className="px-4 py-4 text-slate-300">#{inst.loan_id}</td>
                     <td className="px-4 py-4 text-slate-300">{inst.installmentNumber}/{enriched.filter(e => sameId(e.loan_id, inst.loan_id)).length}</td>
                     <td className="px-4 py-4 text-slate-400">{formatDate(inst.dueDate)}</td>
-                    <td className="px-4 py-4 text-right font-bold text-slate-100">{formatCurrency(inst.amount)}</td>
+                    <td className="px-4 py-4 text-right font-bold text-slate-100">
+                      {formatCurrency(inst.originalAmount)}
+                      {inst.lateFeeAmount > 0 && <span className="block text-xs font-semibold text-amber-300">+ {formatCurrency(inst.lateFeeAmount)} acréscimo</span>}
+                    </td>
                     <td className="px-4 py-4 text-right font-semibold text-emerald-400">{formatCurrency(inst.paidAmount)}</td>
                     <td className="px-4 py-4 text-right font-bold text-amber-300">{formatCurrency(inst.outstandingAmount)}</td>
                     <td className="px-4 py-4">
@@ -728,6 +846,14 @@ export function ParcelasClient() {
                   )}
                   actions={(
                     <div className="flex items-center justify-end gap-2">
+                      {clientFilter !== "all" && dueDateFilter && !isPaid && inst.uiStatus !== "Perdida" && inst.outstandingAmount > 0.005 && (
+                        <label className="flex items-center gap-2 text-xs text-slate-300">
+                          <input type="checkbox" checked={selectedRows.some((item) => sameId(item.id, inst.id))}
+                            onChange={(event) => setSelectedIds((current) => event.target.checked
+                              ? [...current, Number(inst.id)] : current.filter((id) => id !== Number(inst.id)))}
+                            className="h-4 w-4 accent-blue-600" /> Selecionar
+                        </label>
+                      )}
                       {!isPaid && inst.uiStatus !== "Perdida" && (
                         <button
                           onClick={() => openPayModal(inst)}
@@ -762,7 +888,8 @@ export function ParcelasClient() {
                 >
                   <div className="grid grid-cols-2 gap-2">
                     <MobileDataCardRow label="Vencimento" value={formatDate(inst.dueDate)} />
-                    <MobileDataCardRow label="Valor original" value={formatCurrency(inst.amount)} />
+                    <MobileDataCardRow label="Valor original" value={formatCurrency(inst.originalAmount)} />
+                    {inst.lateFeeAmount > 0 && <MobileDataCardRow label="Acréscimo" value={formatCurrency(inst.lateFeeAmount)} />}
                     <MobileDataCardRow label="Recebido" value={formatCurrency(inst.paidAmount)} />
                     <MobileDataCardRow label="Em aberto" value={formatCurrency(inst.outstandingAmount)} />
                   </div>
@@ -802,6 +929,47 @@ export function ParcelasClient() {
         )}
       </div>
 
+      <ModalBase open={showBulkModal} onClose={() => setShowBulkModal(false)} title="Receber parcelas juntas"
+        subtitle={selectedRows.length ? `${selectedRows[0].debtor?.name || "Cliente"} · ${selectedRows.length} parcelas · vencimento ${formatDate(selectedRows[0].dueDate)}` : ""}
+        footer={<><ModalBtnGhost onClick={() => setShowBulkModal(false)} disabled={actionLoading}>Cancelar</ModalBtnGhost>
+          <ModalBtnPrimary variant="emerald" onClick={handleBulkPay}
+            disabled={actionLoading || selectedRows.length < 1 || selectedRows.length > 30 || !financialAccountId || !bulkExtraValid}>
+            {actionLoading ? "Salvando..." : `Confirmar ${formatCurrency(selectedBalance + (Number.isFinite(bulkExtraValue) ? bulkExtraValue : 0))}`}
+          </ModalBtnPrimary></>}
+      >
+        <div className="space-y-4">
+          <div className="rounded-xl border border-slate-700 bg-slate-900/70 p-3 text-sm text-slate-200">
+            <div className="flex justify-between"><span>Total das parcelas</span><strong>{formatCurrency(selectedBalance)}</strong></div>
+            {bulkAddInterest && <div className="mt-2 flex justify-between"><span>Juros</span><strong>{formatCurrency(Number.isFinite(bulkExtraValue) ? bulkExtraValue : 0)}</strong></div>}
+            <div className="mt-3 flex justify-between border-t border-slate-700 pt-3 text-base font-bold text-emerald-400"><span>Total a receber</span><span>{formatCurrency(selectedBalance + (Number.isFinite(bulkExtraValue) ? bulkExtraValue : 0))}</span></div>
+          </div>
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-200">
+            <input type="checkbox" checked={bulkAddInterest} onChange={(event) => {
+              setBulkAddInterest(event.target.checked);
+              if (!event.target.checked) setBulkExtra("");
+            }} className="h-4 w-4 accent-blue-600" />
+            Adicionar juros?
+          </label>
+          {bulkAddInterest && <>
+            <ModalField label="Valor dos juros (R$)">
+              <input className={modalInputClass} inputMode="decimal" maxLength={24} placeholder="0,00" type="text"
+                value={bulkExtra} onChange={(event) => setBulkExtra(formatCurrencyInput(event.target.value))} />
+            </ModalField>
+          </>}
+          <FinancialAccountSelect accounts={financialAccounts} value={financialAccountId} onChange={setFinancialAccountId} label="Conta de destino" />
+          <div className="grid grid-cols-2 gap-3">
+            <ModalField label="Data do pagamento"><input className={modalInputClass} type="date" max={businessDate} value={payDate} onChange={(event) => setPayDate(event.target.value)} /></ModalField>
+            <ModalField label="Forma de pagamento"><select className={modalInputClass} value={payMethod} onChange={(event) => {
+              const method = event.target.value;
+              setPayMethod(method);
+              const cashAccountId = method === "DINHEIRO" ? findCashAccountId(financialAccounts) : null;
+              if (cashAccountId !== null) setFinancialAccountId(cashAccountId);
+            }}><option value="PIX">Pix</option><option value="DINHEIRO">Dinheiro</option><option value="TRANSFERENCIA">Transferência</option></select></ModalField>
+          </div>
+          <ModalField label="Observações"><input className={modalInputClass} maxLength={200} placeholder="Opcional" value={payNotes} onChange={(event) => setPayNotes(event.target.value)} /></ModalField>
+        </div>
+      </ModalBase>
+
       {/* ===== MODAL: REGISTRAR PAGAMENTO ===== */}
       <ModalBase open={showPayModal} onClose={() => setShowPayModal(false)} title="Registrar pagamento" subtitle={selectedInst ? `Parcela #${selectedInst.installmentNumber} - ${selectedInst.debtor?.name || "Cliente"}` : ""}
         footer={<><ModalBtnGhost onClick={() => setShowPayModal(false)} disabled={actionLoading}>Cancelar</ModalBtnGhost><ModalBtnPrimary variant="emerald" onClick={handlePay} disabled={actionLoading || !selectedInst || !isPaymentAmountWithinBalance(payAmount, selectedInst.outstandingAmount)}>{actionLoading ? "Salvando..." : "Confirmar pagamento"}</ModalBtnPrimary></>}
@@ -809,7 +977,7 @@ export function ParcelasClient() {
         <div className="grid grid-cols-2 gap-4">
           {selectedInst && (
             <div className="col-span-2 grid grid-cols-3 gap-2 rounded-xl border border-slate-700 bg-slate-900/70 p-3">
-              <div><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Valor original</p><p className="mt-1 text-sm font-semibold text-slate-200">{formatCurrency(selectedInst.amount)}</p></div>
+              <div><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Total da parcela</p><p className="mt-1 text-sm font-semibold text-slate-200">{formatCurrency(selectedInst.amount)}</p></div>
               <div><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Recebido</p><p className="mt-1 text-sm font-semibold text-emerald-400">{formatCurrency(selectedInst.paidAmount)}</p></div>
               <div><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Em aberto</p><p className="mt-1 text-sm font-semibold text-amber-300">{formatCurrency(selectedInst.outstandingAmount)}</p></div>
             </div>

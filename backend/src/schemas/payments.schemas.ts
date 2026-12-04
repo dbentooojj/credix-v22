@@ -21,3 +21,14 @@ export const createPaymentSchema = z.object({
   notes: z.string().optional(),
   idempotencyKey: z.string().uuid().optional(),
 });
+
+export const createBulkPaymentSchema = z.object({
+  financialAccountId: z.coerce.number().int().positive(),
+  installmentIds: z.array(z.coerce.number().int().positive()).min(1).max(30)
+    .refine((ids) => new Set(ids).size === ids.length, "Selecione cada parcela apenas uma vez."),
+  extraAmount: z.coerce.number().min(0).refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6, "Use no máximo duas casas decimais."),
+  paymentDate: createPaymentSchema.shape.paymentDate,
+  method: z.string().transform(normalizeMethodInput).pipe(paymentMethodSchema),
+  notes: z.string().max(200).optional(),
+  idempotencyKey: z.string().uuid(),
+});

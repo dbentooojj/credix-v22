@@ -216,3 +216,24 @@ test("perda sai do saldo vencido na data da baixa e permanece no historico", () 
   assert.equal(after.exportRows[0].status, "PERDIDO");
   assert.equal(after.portfolioStatus.items.find((item) => item.status === "PERDIDO")?.amount, 120);
 });
+
+test("acréscimo recebido depois de pagamento parcial não altera o lucro do pagamento anterior", () => {
+  const loans: LoanReportLoanInput[] = [{ id: 1, clientName: "Samuel", principalAmount: 750,
+    totalAmount: 1000, installmentsCount: 1, startDate: "2026-01-01", dueDate: "2026-02-01" }];
+  const installments: LoanReportInstallmentInput[] = [{ id: 1, loanId: 1, installmentNumber: 1,
+    amount: 1100, lateFeeAmount: 100, principalAmount: 750, interestAmount: 350, dueDate: "2026-02-01" }];
+  const payments: LoanReportPaymentInput[] = [
+    { id: 1, loanId: 1, installmentId: 1, amount: 500, paymentDate: "2026-02-01" },
+    { id: 2, loanId: 1, installmentId: 1, amount: 600, lateFeeAmount: 100, paymentDate: "2026-03-01" },
+  ];
+  const before = buildLoansReport(loans, installments, payments, {
+    startDate: "2026-02-01", endDate: "2026-02-28", loanStatus: "all", groupBy: "month",
+  });
+  assert.equal(before.summary.profitInPeriod, 125);
+  assert.equal(before.summary.openPortfolioAtEnd, 500);
+  const after = buildLoansReport(loans, installments, payments, {
+    startDate: "2026-03-01", endDate: "2026-03-31", loanStatus: "all", groupBy: "month",
+  });
+  assert.equal(after.summary.profitInPeriod, 225);
+  assert.equal(after.summary.openPortfolioAtEnd, 0);
+});
