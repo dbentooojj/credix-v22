@@ -91,6 +91,8 @@ type Installment = {
   principalAmount?: number | string | null;
   interest_amount?: number | string | null;
   interestAmount?: number | string | null;
+  late_fee_amount?: number | string | null;
+  lateFeeAmount?: number | string | null;
   status?: string;
   paid_amount?: number | string;
   outstanding_amount?: number | string;
@@ -308,7 +310,7 @@ function resolveInterestMode(loan: Loan, rawMeta: Record<string, any>) {
 
 function translateInterestMode(mode: string) {
   if (mode === "simples") return "Juros simples";
-  if (mode === "fixo") return "Acrescimo fixo";
+  if (mode === "fixo") return "Acréscimo fixo";
   return "Juros compostos";
 }
 
@@ -366,41 +368,6 @@ function formatSimulationInterestPrimary(simulation: LoanSimulation) {
   }
 
   return formatPercent(simulation.interestRate ?? 0);
-}
-
-function LoanViewStat({
-  label,
-  value,
-  hint,
-  valueClassName = "text-slate-900",
-}: {
-  label: string;
-  value: ReactNode;
-  hint?: ReactNode;
-  valueClassName?: string;
-}) {
-  return (
-    <div className="h-full rounded-2xl border border-slate-200 bg-white px-4 py-3.5 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
-      <p className="text-[0.65rem] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</p>
-      <p className={`mt-2 text-lg font-bold ${valueClassName}`}>{value}</p>
-      {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
-    </div>
-  );
-}
-
-function LoanViewInfo({
-  label,
-  value,
-}: {
-  label: string;
-  value: ReactNode;
-}) {
-  return (
-    <div className="h-full rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-3">
-      <p className="text-[0.65rem] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</p>
-      <p className="mt-1.5 text-sm font-semibold text-slate-800">{value}</p>
-    </div>
-  );
 }
 
 function readLoanMeta(rawValue: any) {
@@ -462,6 +429,7 @@ export function EmprestimosClient() {
   const [showLoanModal, setShowLoanModal] = useState(false);
   const loanModalRef = useRef<HTMLDivElement>(null);
   const deleteModalRef = useRef<HTMLDivElement>(null);
+  const [loanViewTab, setLoanViewTab] = useState<"Parcelas" | "Contrato">("Parcelas");
   const [showViewModal, setShowViewModal] = useState(false);
   const [loanModalMode, setLoanModalMode] = useState<LoanModalMode>("loan");
   const [selectedLoanId, setSelectedLoanId] = useState<string | number | null>(null);
@@ -954,6 +922,7 @@ export function EmprestimosClient() {
   }, [simulationConfirmAction?.simulation.id]);
 
   function openViewModal(loan: EnrichedLoan) {
+    setLoanViewTab("Parcelas");
     setSelectedLoanId(loan.id);
     setShowViewModal(true);
   }
@@ -1400,17 +1369,6 @@ export function EmprestimosClient() {
         .map(toFiniteNumber)
         .find((value) => value > 0) ?? 0;
     const totalInterest = Math.max(0, selectedLoan.total - selectedLoan.principal);
-    const paidInstallments = selectedLoan.installments.filter(isInstallmentPaid);
-    const overdueInstallments = selectedLoan.installments.filter(
-      isInstallmentOverdue,
-    );
-    const lostInstallments = selectedLoan.installments.filter(
-      (item) => translateInstallmentStatus(String(item.status || "")) === "Perdida",
-    );
-    const pendingInstallments = selectedLoan.installments.filter(
-      (item) => !isInstallmentPaid(item) && !isInstallmentOverdue(item)
-        && translateInstallmentStatus(String(item.status || "")) !== "Perdida",
-    );
     const fixedAddition = toFiniteNumber(loanMeta.meta.fixedAddition);
     const interestRate = toFiniteNumber(selectedLoan.interest_rate ?? selectedLoan.interestRate);
     const rawPaymentFrequency = selectedLoan.payment_frequency
@@ -1418,7 +1376,25 @@ export function EmprestimosClient() {
       ?? loanMeta.meta.paymentFrequency;
     const paymentFrequency = normalizePaymentFrequency(rawPaymentFrequency);
     const hasStoredPaymentFrequency = Boolean(rawPaymentFrequency);
-
+    const viewInstallments = selectedLoan.installments.map((item) => {
+      const statusLabel = isInstallmentPaid(item) ? "Pago"
+        : translateInstallmentStatus(String(item.status || "")) === "Perdida" ? "Perdida"
+          : isInstallmentOverdue(item) ? "Atrasado" : "Pendente";
+      return {
+        id: item.id,
+        number: Number(item.installment_number ?? item.installmentNumber ?? 0),
+        amount: toFiniteNumber(item.amount),
+        outstandingAmount: Math.max(toFiniteNumber(item.outstanding_amount ?? item.amount)
+          - (item.outstanding_amount === undefined ? toFiniteNumber(item.paid_amount) : 0), 0),
+        principalAmount: toFiniteNumber(item.principal_amount ?? item.principalAmount),
+        interestAmount: toFiniteNumber(item.interest_amount ?? item.interestAmount),
+        lateFeeAmount: toFiniteNumber(item.late_fee_amount ?? item.lateFeeAmount),
+        dueDate: formatDatePtBr(item.due_date ?? item.dueDate),
+        paymentDate: formatDatePtBr(item.payment_date ?? item.paymentDate),
+        statusLabel,
+        badgeClass: getInstallmentStatusBadgeClass(item),
+      };
+    });
     return {
       id: selectedLoan.id,
       debtorName: selectedLoan.debtor?.name || `Cliente #${selectedLoan.debtor_id}`,
@@ -1430,10 +1406,6 @@ export function EmprestimosClient() {
       totalInterest,
       installmentAmount,
       installmentsCount,
-      paidCount: paidInstallments.length,
-      overdueCount: overdueInstallments.length,
-      pendingCount: pendingInstallments.length,
-      lostCount: lostInstallments.length,
       writtenOffAt: formatDatePtBr(selectedLoan.written_off_at),
       writeOffReason: selectedLoan.write_off_reason,
       writtenOffPrincipal: toFiniteNumber(selectedLoan.written_off_principal),
@@ -1444,7 +1416,7 @@ export function EmprestimosClient() {
       ),
       createdAt: formatDatePtBr(selectedLoan.created_at || selectedLoan.date || selectedLoan.start_date),
       interestTypeLabel: translateInterestMode(interestMode),
-      rateLabel: interestMode === "fixo" ? "Acrescimo fixo" : "Taxa mensal",
+      rateLabel: interestMode === "fixo" ? "Acréscimo fixo" : "Taxa mensal",
       rateValue: interestMode === "fixo" ? formatCurrency(fixedAddition) : formatPercent(interestRate),
       paymentFrequencyLabel: hasStoredPaymentFrequency
         ? translatePaymentFrequency(paymentFrequency)
@@ -1453,22 +1425,7 @@ export function EmprestimosClient() {
         ? describePaymentFrequency(paymentFrequency)
         : "datas existentes preservadas",
       observations: loanMeta.text,
-      installments: selectedLoan.installments.map((item) => {
-        const statusLabel = isInstallmentPaid(item) ? "Pago"
-          : translateInstallmentStatus(String(item.status || "")) === "Perdida" ? "Perdida"
-            : isInstallmentOverdue(item) ? "Atrasado" : "Pendente";
-        return {
-          id: item.id,
-          number: Number(item.installment_number ?? item.installmentNumber ?? 0),
-          amount: toFiniteNumber(item.amount),
-          principalAmount: toFiniteNumber(item.principal_amount ?? item.principalAmount),
-          interestAmount: toFiniteNumber(item.interest_amount ?? item.interestAmount),
-          dueDate: formatDatePtBr(item.due_date ?? item.dueDate),
-          paymentDate: formatDatePtBr(item.payment_date ?? item.paymentDate),
-          statusLabel,
-          badgeClass: getInstallmentStatusBadgeClass(item),
-        };
-      }),
+      installments: viewInstallments,
     };
   }, [selectedLoan]);
 
@@ -2352,16 +2309,17 @@ export function EmprestimosClient() {
         <ModalBase
           open={showViewModal}
           onClose={closeViewModal}
-          title={`Empréstimo #${selectedLoanView.id}`}
-          size="max-w-5xl"
-          bodyClassName="space-y-5 bg-slate-50"
+          title={selectedLoanView.debtorName}
+          subtitle={`Empréstimo #${selectedLoanView.id}`}
+          size="max-w-xl"
+          bodyClassName="bg-white"
           footer={canWriteOffSelectedLoan || canReactivateSelectedLoan || canEditSelectedLoan ? (
             <>
               {canWriteOffSelectedLoan ? (
                 <button
                   type="button"
                   onClick={openWriteOffModal}
-                  className="inline-flex items-center justify-center rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-700 hover:bg-slate-100"
+                  className="rounded-lg px-3 py-2 text-sm font-medium text-[#526079] hover:bg-slate-50 hover:text-rose-700"
                 >
                   Marcar como perdido
                 </button>
@@ -2384,148 +2342,87 @@ export function EmprestimosClient() {
             </>
           ) : null}
         >
-          <div className="space-y-5">
-            <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr] xl:items-stretch">
-              <section className="space-y-5">
-                <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_14px_36px_rgba(15,23,42,0.06)]">
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                    <div className="min-w-0">
-                      <p className="text-[0.68rem] font-bold uppercase tracking-[0.16em] text-slate-400">Cliente</p>
-                      <h3 className="mt-2 text-xl font-bold text-slate-900">{selectedLoanView.debtorName}</h3>
-                      <p className="mt-1 text-sm text-slate-500">{selectedLoanView.debtorDocument}</p>
-                    </div>
-                    <span className={`inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold ${selectedLoanView.statusBadgeClass}`}>
-                      {selectedLoanView.status}
-                    </span>
-                  </div>
-                </div>
-
-                <div className="grid auto-rows-fr gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                  <LoanViewStat label="Valor emprestado" value={formatCurrency(selectedLoanView.principal)} />
-                  <LoanViewStat label="Total do contrato" value={formatCurrency(selectedLoanView.total)} />
-                  <LoanViewStat
-                    label="Juros / acrescimo"
-                    value={formatCurrency(selectedLoanView.totalInterest)}
-                    hint={selectedLoanView.interestTypeLabel}
-                  />
-                  <LoanViewStat
-                    label={selectedLoanView.rateLabel}
-                    value={selectedLoanView.rateValue}
-                    hint={selectedLoanView.interestTypeLabel}
-                  />
-                  <LoanViewStat
-                    label="Parcelas"
-                    value={`${selectedLoanView.installmentsCount}`}
-                    hint={`${selectedLoanView.paidCount} paga(s)`}
-                  />
-                  <LoanViewStat
-                    label="Valor da parcela"
-                    value={selectedLoanView.installmentAmount > 0 ? formatCurrency(selectedLoanView.installmentAmount) : "-"}
-                    hint={selectedLoanView.installmentsCount > 0 ? "Parcela prevista do contrato" : "Sem plano de parcelas"}
-                  />
-                  <LoanViewStat
-                    label="Frequência"
-                    value={selectedLoanView.paymentFrequencyLabel}
-                    hint={selectedLoanView.paymentFrequencyDescription}
-                  />
-                </div>
-              </section>
-
-              <section className="h-full">
-                <div className="h-full rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_14px_36px_rgba(15,23,42,0.06)]">
-                  <h3 className="text-base font-bold text-slate-900">Parcelas</h3>
-                  <div className="mt-4 grid auto-rows-fr gap-3 sm:grid-cols-3 xl:grid-cols-1">
-                    <LoanViewStat label="Pagas" value={selectedLoanView.paidCount} valueClassName="text-emerald-600" />
-                    <LoanViewStat label="Em aberto" value={selectedLoanView.pendingCount} valueClassName="text-amber-600" />
-                    <LoanViewStat label="Em atraso" value={selectedLoanView.overdueCount} valueClassName="text-rose-600" />
-                    {selectedLoanView.status === "Perdido" ? <LoanViewStat label="Perdidas" value={selectedLoanView.lostCount} valueClassName="text-slate-700" /> : null}
-                  </div>
-                </div>
-              </section>
+          <section className="pb-5 pt-1" aria-label="Resumo financeiro">
+            <div className="flex items-center justify-between gap-3">
+              <p className="text-sm font-medium text-[#46546a]">{selectedLoanView.status === "Perdido" ? "Saldo baixado" : "Saldo em aberto"}</p>
+              <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${selectedLoanView.statusBadgeClass}`}>{selectedLoanView.status}</span>
             </div>
+            <p className="mt-1 text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
+              {formatCurrency(selectedLoanView.status === "Perdido" ? selectedLoanView.writtenOffReceivable : selectedLoanOutstanding)}
+            </p>
+            <p className="mt-2 text-sm text-[#46546a]">{formatCurrency(selectedLoanView.principal)} emprestados · {formatCurrency(selectedLoanView.total)} no contrato</p>
+          </section>
 
-            {selectedLoanView.status === "Perdido" ? (
-              <section className="rounded-3xl border border-slate-300 bg-slate-100 p-5">
-                <h3 className="text-base font-bold text-slate-900">Perda registrada</h3>
-                <div className="mt-3 grid gap-3 sm:grid-cols-3">
-                  <LoanViewStat label="Capital perdido" value={formatCurrency(selectedLoanView.writtenOffPrincipal)} />
-                  <LoanViewStat label="Saldo das parcelas baixadas" value={formatCurrency(selectedLoanView.writtenOffReceivable)} />
-                  <LoanViewStat label="Data da baixa" value={selectedLoanView.writtenOffAt} />
-                </div>
-                <p className="mt-3 whitespace-pre-wrap text-sm text-slate-700"><strong>Motivo:</strong> {selectedLoanView.writeOffReason || "-"}</p>
-              </section>
-            ) : null}
-
-            <div className="grid gap-5 xl:grid-cols-[1.15fr_0.85fr] xl:items-start">
-              <section className="flex flex-col gap-5">
-                <div className="rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_14px_36px_rgba(15,23,42,0.06)]">
-                  <h3 className="text-base font-bold text-slate-900">Informações do empréstimo</h3>
-                  <div className="mt-4 grid auto-rows-fr gap-3 sm:grid-cols-2">
-                    <LoanViewInfo label="Data de inicio" value={selectedLoanView.startDate} />
-                    <LoanViewInfo label="Primeiro vencimento" value={selectedLoanView.firstDueDate} />
-                    <LoanViewInfo label="Criado em" value={selectedLoanView.createdAt} />
-                    <LoanViewInfo label="Tipo de juros" value={selectedLoanView.interestTypeLabel} />
-                    <LoanViewInfo label="Frequência de pagamento" value={`${selectedLoanView.paymentFrequencyLabel} — ${selectedLoanView.paymentFrequencyDescription}`} />
-                  </div>
-                </div>
-
-                <div className="flex min-h-[180px] flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_14px_36px_rgba(15,23,42,0.06)]">
-                  <h3 className="text-base font-bold text-slate-900">Observações</h3>
-                  <div className="mt-4 flex flex-1 items-center rounded-2xl border border-slate-200 bg-slate-50 px-4 py-4">
-                    <p className="text-sm leading-6 text-slate-600">
-                      {selectedLoanView.observations || "Nenhuma observação informada para este empréstimo."}
-                    </p>
-                  </div>
-                </div>
-              </section>
-
-              <section className="xl:h-[430px]">
-                <div className="flex h-full flex-col rounded-3xl border border-slate-200 bg-white p-5 shadow-[0_14px_36px_rgba(15,23,42,0.06)]">
-                  <div className="flex items-center justify-between gap-3">
-                    <h3 className="text-base font-bold text-slate-900">Andamento das parcelas</h3>
-                    <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-semibold text-slate-500">
-                      {selectedLoanView.installments.length} registro(s)
-                    </span>
-                  </div>
-
-                  <div className="mt-4 min-h-0 flex-1 space-y-2.5">
-                    {selectedLoanView.installments.length === 0 ? (
-                      <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50 px-4 py-6 text-center text-sm text-slate-500">
-                        Nenhuma parcela cadastrada para este empréstimo.
-                      </div>
-                    ) : (
-                      <div className="h-full space-y-2.5 overflow-y-auto pr-1">
-                        {selectedLoanView.installments.map((item) => (
-                          <article key={item.id} className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3.5">
-                            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                              <div className="min-w-0">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <p className="text-sm font-bold text-slate-900">Parcela #{item.number || "-"}</p>
-                                  <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-[0.68rem] font-semibold ${item.badgeClass}`}>
-                                    {item.statusLabel}
-                                  </span>
-                                </div>
-                                <div className="mt-2 grid auto-rows-fr gap-2 sm:grid-cols-2">
-                                  <LoanViewInfo label="Vencimento" value={item.dueDate} />
-                                  <LoanViewInfo label="Pagamento" value={item.statusLabel === "Pago" ? item.paymentDate : "-"} />
-                                </div>
-                              </div>
-                              <div className="sm:min-w-[160px] sm:text-right">
-                                <p className="text-lg font-bold text-slate-900">{formatCurrency(item.amount)}</p>
-                                <p className="mt-1 text-xs text-slate-500">
-                                  Principal {formatCurrency(item.principalAmount)} | Juros {formatCurrency(item.interestAmount)}
-                                </p>
-                              </div>
-                            </div>
-                          </article>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </section>
-            </div>
+          <div className="flex gap-5 border-b border-slate-200" role="group" aria-label="Visualização do empréstimo">
+            {(["Parcelas", "Contrato"] as const).map((tab) => (
+              <button key={tab} type="button" aria-pressed={loanViewTab === tab} onClick={() => setLoanViewTab(tab)}
+                className={`border-b-2 py-2.5 text-sm font-semibold ${loanViewTab === tab ? "border-blue-600 text-blue-700" : "border-transparent text-[#526079] hover:text-slate-900"}`}>
+                {tab}{tab === "Parcelas" && selectedLoanView.installments.length > 0 && <span className="ml-1.5 text-xs">({selectedLoanView.installments.length})</span>}
+              </button>
+            ))}
           </div>
+
+          {loanViewTab === "Parcelas" ? (
+            selectedLoanView.installments.length === 0 ? (
+              <p className="py-6 text-sm text-[#526079]">Nenhuma parcela cadastrada.</p>
+            ) : (
+              <table className="w-full text-left text-xs sm:text-sm">
+                <caption className="sr-only">Cronograma de parcelas</caption>
+                <thead className="text-xs text-[#526079]"><tr>
+                  <th scope="col" className="py-3 pr-2 font-medium">Nº</th>
+                  <th scope="col" className="font-medium">Vencimento</th>
+                  <th scope="col" className="px-1 font-medium">Situação</th>
+                  <th scope="col" className="text-right font-medium">Valor</th>
+                </tr></thead>
+                <tbody className="divide-y divide-slate-100">
+                  {selectedLoanView.installments.map((item) => (
+                    <tr key={item.id} className="border-t border-slate-100 text-slate-900">
+                      <th scope="row" className="py-3.5 pr-2 font-medium tabular-nums">{String(item.number || "–").padStart(2, "0")}</th>
+                      <td className="py-3 tabular-nums">{item.dueDate}
+                        {item.statusLabel === "Pago" && item.paymentDate !== "-" && <small className="block text-[#526079]">Paga em {item.paymentDate}</small>}
+                      </td>
+                      <td className="px-1"><span className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${item.badgeClass}`}>{item.statusLabel === "Pendente" ? "A vencer" : item.statusLabel}</span></td>
+                      <td className="text-right font-semibold tabular-nums">{formatCurrency(item.amount)}
+                        {item.outstandingAmount > 0 && item.outstandingAmount < item.amount && <small className="block font-normal text-[#526079]">Em aberto {formatCurrency(item.outstandingAmount)}</small>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )
+          ) : (
+            <div className="space-y-5 py-4">
+              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                {[
+                  ["Data de início", selectedLoanView.startDate],
+                  ["Primeiro vencimento", selectedLoanView.firstDueDate],
+                  ["Frequência", selectedLoanView.paymentFrequencyLabel],
+                  ["Plano", `${selectedLoanView.installmentsCount} × ${formatCurrency(selectedLoanView.installmentAmount)}`],
+                  [selectedLoanView.interestTypeLabel, selectedLoanView.rateValue],
+                  ["Juros do contrato", formatCurrency(selectedLoanView.totalInterest)],
+                  ["Criado em", selectedLoanView.createdAt],
+                  ...(selectedLoanView.debtorDocument !== "-" ? [["Documento do cliente", selectedLoanView.debtorDocument]] : []),
+                ].map(([label, value]) => <div key={label}><dt className="text-xs text-[#526079]">{label}</dt><dd className="mt-0.5 font-medium text-slate-900">{value}</dd></div>)}
+              </dl>
+              {selectedLoanView.status === "Perdido" && <section className="border-t border-slate-200 pt-3 text-sm">
+                <h4 className="font-semibold">Perda registrada em {selectedLoanView.writtenOffAt}</h4>
+                <p>Capital perdido {formatCurrency(selectedLoanView.writtenOffPrincipal)}</p>
+                {selectedLoanView.writeOffReason && <p className="whitespace-pre-wrap break-words">{selectedLoanView.writeOffReason}</p>}
+              </section>}
+              {selectedLoanView.observations && <section className="text-sm"><h4 className="font-semibold">Observações</h4><p className="whitespace-pre-wrap break-words">{selectedLoanView.observations}</p></section>}
+              {selectedLoanView.installments.length > 0 && <section className="border-t border-slate-200 pt-4">
+                <h4 className="mb-2 text-sm font-semibold">Composição das parcelas</h4>
+                <ul className="divide-y divide-slate-100">
+                  {selectedLoanView.installments.map((item) => <li key={item.id} className="flex gap-3 py-2 text-sm">
+                    <span className="font-semibold">#{item.number || "–"}</span>
+                    <span className="text-[#46546a]">Principal {formatCurrency(item.principalAmount)} · Juros {formatCurrency(Math.max(item.interestAmount - item.lateFeeAmount, 0))}
+                      {item.lateFeeAmount > 0 && ` · Acréscimo cobrado ${formatCurrency(item.lateFeeAmount)}`}
+                    </span>
+                  </li>)}
+                </ul>
+              </section>}
+            </div>
+          )}
         </ModalBase>
       ) : null}
 
