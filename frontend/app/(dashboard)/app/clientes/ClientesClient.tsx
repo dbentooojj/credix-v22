@@ -711,10 +711,10 @@ export function ClientesClient() {
       </div>
 
       {/* ===== MODAL: CRIAR / EDITAR CLIENTE ===== */}
-      <ModalBase open={showFormModal} onClose={() => setShowFormModal(false)} title={editingDebtor ? "Editar cliente" : "Novo cliente"}
+      <ModalBase icon={UsersIcon} open={showFormModal} onClose={() => setShowFormModal(false)} title={editingDebtor ? "Editar cliente" : "Novo cliente"}
         footer={<><ModalBtnGhost onClick={() => setShowFormModal(false)} disabled={saving}>Cancelar</ModalBtnGhost><ModalBtnPrimary onClick={handleSaveClient} disabled={saving}>{saving ? "Salvando..." : editingDebtor ? "Salvar" : "Cadastrar"}</ModalBtnPrimary></>}
       >
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-3 min-[420px]:grid-cols-2">
           <ModalField label="Nome completo" full><input className={modalInputClass} maxLength={200} placeholder="Ex: Joao Silva" value={formName} onChange={(e) => setFormName(e.target.value)} /></ModalField>
           <ModalField label="CPF"><input className={modalInputClass} maxLength={14} inputMode="numeric" placeholder="000.000.000-00" value={formDocument} onChange={(e) => setFormDocument(e.target.value)} /></ModalField>
           <ModalField label="Telefone"><input className={modalInputClass} maxLength={15} placeholder="(00) 90000-0000" value={formPhone} onChange={(e) => setFormPhone(e.target.value)} /></ModalField>
@@ -724,7 +724,7 @@ export function ClientesClient() {
       </ModalBase>
 
       {/* ===== MODAL: EXCLUIR CLIENTE ===== */}
-      <ModalBase open={showDeleteModal} onClose={() => setShowDeleteModal(false)} title="Confirmar exclusão" subtitle={`Deseja excluir "${deletingDebtor?.name || "este cliente"}"?`}
+      <ModalBase icon={Trash2Icon} open={showDeleteModal} onClose={() => setShowDeleteModal(false)} title="Confirmar exclusão" subtitle={`Deseja excluir "${deletingDebtor?.name || "este cliente"}"?`}
         footer={<><ModalBtnGhost onClick={() => setShowDeleteModal(false)} disabled={saving}>Cancelar</ModalBtnGhost><ModalBtnPrimary variant="red" onClick={handleDeleteClient} disabled={saving}>{saving ? "Excluindo..." : "Excluir cliente"}</ModalBtnPrimary></>}
       >
         <p className="text-sm text-slate-400">Esta ação não pode ser desfeita. O cliente e seu histórico serão removidos permanentemente.</p>

@@ -34,6 +34,7 @@ import { useCashAdjustmentModal } from '../../../components/CashAdjustmentModalP
 import { FinancialAccountSelect, findCashAccountId, useFinancialAccounts } from '../../../components/FinancialAccountSelect';
 import { FinancialAccountsPanel, FinancialStatementPanel } from '../../../components/FinancialAccountsPanel';
 import {
+  ModalBalance,
   ModalBase,
   ModalBtnGhost,
   ModalBtnPrimary,
@@ -1286,15 +1287,11 @@ export default function CarteiraDashboardClient() {
       >
         {paymentItem ? (
           <div className="space-y-4">
-            <div className="rounded-xl border border-slate-200 bg-slate-50 p-4">
-              <div className="flex items-start justify-between gap-4">
-                <div className="min-w-0">
-                  <p className="truncate text-sm font-semibold text-slate-900">{paymentItem.debtorName}</p>
-                  <p className="mt-1 text-xs text-slate-500">Parcela {paymentItem.installmentNumber}/{paymentItem.loanInstallmentsCount}</p>
-                </div>
-                <div className="shrink-0 text-right"><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Saldo em aberto</p><p className="mt-1 text-lg font-bold text-emerald-700">{formatCurrency(paymentItem.amount)}</p></div>
-              </div>
-            </div>
+            <ModalBalance
+              label="Saldo em aberto"
+              value={formatCurrency(paymentItem.amount)}
+              heading={<div><p className="font-semibold">{paymentItem.debtorName}</p><p className="text-xs">Parcela {paymentItem.installmentNumber}/{paymentItem.loanInstallmentsCount}</p></div>}
+            />
 
             <ModalField label="Data do recebimento">
               <input className={modalInputClass} disabled={paymentSaving} max={todayInputValue()} onChange={(event) => setPaymentDate(event.target.value)} type="date" value={paymentDate} />

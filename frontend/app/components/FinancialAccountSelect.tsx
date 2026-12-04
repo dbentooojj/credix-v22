@@ -2,6 +2,8 @@
 
 import { useEffect, useState } from "react";
 
+import { ModalField, modalInputClass } from "./ModalBase";
+
 export type FinancialAccount = { id: number; name: string; balance: number; color: string; archived: boolean; institution?: string | null; description?: string | null; isOriginal: boolean; canDelete: boolean };
 
 function normalizeAccountName(value: string) {
@@ -42,12 +44,11 @@ export function FinancialAccountSelect({ accounts, value, onChange, label = "Con
   accounts: FinancialAccount[]; value: number | null; onChange: (id: number | null) => void; label?: string;
 }) {
   const selected = accounts.find((account) => account.id === value);
-  return <label className="block text-sm font-medium text-slate-700">
-    {label}
-    <select className="mt-1 w-full rounded-xl border border-slate-300 bg-white px-3 py-2.5 text-sm" value={value ?? ""} onChange={(event) => onChange(Number(event.target.value) || null)} required>
+  return <ModalField label={label}>
+    <select className={modalInputClass} value={value ?? ""} onChange={(event) => onChange(Number(event.target.value) || null)} required>
       <option value="">Selecione uma conta</option>
       {accounts.filter((account) => !account.archived).map((account) => <option key={account.id} value={account.id}>{account.name} · {account.balance.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</option>)}
     </select>
     {selected && <span className="mt-1 block text-xs text-slate-500">Saldo disponível: {selected.balance.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span>}
-  </label>;
+  </ModalField>;
 }

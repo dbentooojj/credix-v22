@@ -14,7 +14,7 @@ import {
   RotateCcw,
   DollarSign,
 } from "lucide-react";
-import { ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass } from "../../../components/ModalBase";
+import { ModalBalance, ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass } from "../../../components/ModalBase";
 import { MobileDataCard, MobileDataCardRow } from "../../../components/MobileDataCard";
 import { PageHeader } from "../../../components/PageHeader";
 import { useToast } from "../../../components/ToastProvider";
@@ -929,7 +929,7 @@ export function ParcelasClient() {
         )}
       </div>
 
-      <ModalBase open={showBulkModal} onClose={() => setShowBulkModal(false)} title="Receber parcelas juntas"
+      <ModalBase icon={DollarSign} open={showBulkModal} onClose={() => setShowBulkModal(false)} title="Receber parcelas juntas"
         subtitle={selectedRows.length ? `${selectedRows[0].debtor?.name || "Cliente"} · ${selectedRows.length} parcelas · vencimento ${formatDate(selectedRows[0].dueDate)}` : ""}
         footer={<><ModalBtnGhost onClick={() => setShowBulkModal(false)} disabled={actionLoading}>Cancelar</ModalBtnGhost>
           <ModalBtnPrimary variant="emerald" onClick={handleBulkPay}
@@ -938,11 +938,14 @@ export function ParcelasClient() {
           </ModalBtnPrimary></>}
       >
         <div className="space-y-4">
-          <div className="rounded-xl border border-slate-700 bg-slate-900/70 p-3 text-sm text-slate-200">
-            <div className="flex justify-between"><span>Total das parcelas</span><strong>{formatCurrency(selectedBalance)}</strong></div>
-            {bulkAddInterest && <div className="mt-2 flex justify-between"><span>Juros</span><strong>{formatCurrency(Number.isFinite(bulkExtraValue) ? bulkExtraValue : 0)}</strong></div>}
-            <div className="mt-3 flex justify-between border-t border-slate-700 pt-3 text-base font-bold text-emerald-400"><span>Total a receber</span><span>{formatCurrency(selectedBalance + (Number.isFinite(bulkExtraValue) ? bulkExtraValue : 0))}</span></div>
-          </div>
+          <ModalBalance
+            label="Total a receber"
+            value={formatCurrency(selectedBalance + (Number.isFinite(bulkExtraValue) ? bulkExtraValue : 0))}
+            heading={<div className="space-y-1 text-sm">
+              <div className="flex justify-between gap-3"><span>Total das parcelas</span><strong>{formatCurrency(selectedBalance)}</strong></div>
+              {bulkAddInterest && <div className="flex justify-between gap-3"><span>Juros</span><strong>{formatCurrency(Number.isFinite(bulkExtraValue) ? bulkExtraValue : 0)}</strong></div>}
+            </div>}
+          />
           <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-200">
             <input type="checkbox" checked={bulkAddInterest} onChange={(event) => {
               setBulkAddInterest(event.target.checked);
@@ -971,15 +974,20 @@ export function ParcelasClient() {
       </ModalBase>
 
       {/* ===== MODAL: REGISTRAR PAGAMENTO ===== */}
-      <ModalBase open={showPayModal} onClose={() => setShowPayModal(false)} title="Registrar pagamento" subtitle={selectedInst ? `Parcela #${selectedInst.installmentNumber} - ${selectedInst.debtor?.name || "Cliente"}` : ""}
+      <ModalBase icon={DollarSign} open={showPayModal} onClose={() => setShowPayModal(false)} title="Registrar pagamento" subtitle={selectedInst ? `Parcela #${selectedInst.installmentNumber} - ${selectedInst.debtor?.name || "Cliente"}` : ""}
         footer={<><ModalBtnGhost onClick={() => setShowPayModal(false)} disabled={actionLoading}>Cancelar</ModalBtnGhost><ModalBtnPrimary variant="emerald" onClick={handlePay} disabled={actionLoading || !selectedInst || !isPaymentAmountWithinBalance(payAmount, selectedInst.outstandingAmount)}>{actionLoading ? "Salvando..." : "Confirmar pagamento"}</ModalBtnPrimary></>}
       >
         <div className="grid grid-cols-2 gap-4">
           {selectedInst && (
-            <div className="col-span-2 grid grid-cols-3 gap-2 rounded-xl border border-slate-700 bg-slate-900/70 p-3">
-              <div><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Total da parcela</p><p className="mt-1 text-sm font-semibold text-slate-200">{formatCurrency(selectedInst.amount)}</p></div>
-              <div><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Recebido</p><p className="mt-1 text-sm font-semibold text-emerald-400">{formatCurrency(selectedInst.paidAmount)}</p></div>
-              <div><p className="text-[10px] font-bold uppercase tracking-wide text-slate-500">Em aberto</p><p className="mt-1 text-sm font-semibold text-amber-300">{formatCurrency(selectedInst.outstandingAmount)}</p></div>
+            <div className="col-span-2">
+              <ModalBalance
+                label="Em aberto"
+                value={formatCurrency(selectedInst.outstandingAmount)}
+                heading={<div className="grid grid-cols-2 gap-3 text-sm">
+                  <div>Total da parcela<strong className="block">{formatCurrency(selectedInst.amount)}</strong></div>
+                  <div>Recebido<strong className="block">{formatCurrency(selectedInst.paidAmount)}</strong></div>
+                </div>}
+              />
             </div>
           )}
           <div className="col-span-2"><FinancialAccountSelect accounts={financialAccounts} value={financialAccountId} onChange={setFinancialAccountId} label="Conta de destino" /></div>
@@ -1016,14 +1024,14 @@ export function ParcelasClient() {
       </ModalBase>
 
       {/* ===== MODAL: ESTORNAR PAGAMENTO ===== */}
-      <ModalBase open={showRevertModal} onClose={() => setShowRevertModal(false)} title="Estornar recebimentos" subtitle={selectedInst ? `Parcela #${selectedInst.installmentNumber} - ${selectedInst.debtor?.name || "Cliente"}` : ""}
+      <ModalBase icon={RotateCcw} open={showRevertModal} onClose={() => setShowRevertModal(false)} title="Estornar recebimentos" subtitle={selectedInst ? `Parcela #${selectedInst.installmentNumber} - ${selectedInst.debtor?.name || "Cliente"}` : ""}
         footer={<><ModalBtnGhost onClick={() => setShowRevertModal(false)} disabled={actionLoading}>Cancelar</ModalBtnGhost><ModalBtnPrimary variant="red" onClick={handleRevert} disabled={actionLoading}>{actionLoading ? "Estornando..." : "Confirmar estorno"}</ModalBtnPrimary></>}
       >
         <p className="text-sm text-slate-400">Todos os recebimentos desta parcela serão estornados no financeiro. O valor recebido voltará a zero e a parcela ficará Pendente ou Atrasada.</p>
       </ModalBase>
 
       {/* ===== MODAL: EXCLUIR PARCELA ===== */}
-      <ModalBase open={showDeleteModal} onClose={() => setShowDeleteModal(false)} title="Excluir parcela" subtitle={selectedInst ? `Parcela #${selectedInst.installmentNumber} - ${selectedInst.debtor?.name || "Cliente"}` : ""}
+      <ModalBase icon={Trash2} open={showDeleteModal} onClose={() => setShowDeleteModal(false)} title="Excluir parcela" subtitle={selectedInst ? `Parcela #${selectedInst.installmentNumber} - ${selectedInst.debtor?.name || "Cliente"}` : ""}
         footer={<><ModalBtnGhost onClick={() => setShowDeleteModal(false)} disabled={actionLoading}>Cancelar</ModalBtnGhost><ModalBtnPrimary variant="red" onClick={handleDeleteInst} disabled={actionLoading}>{actionLoading ? "Excluindo..." : "Confirmar exclusão"}</ModalBtnPrimary></>}
       >
         <p className="text-sm text-slate-400">A parcela será removida permanentemente do empréstimo. Parcelas pagas devem ser estornadas antes de serem excluídas.</p>

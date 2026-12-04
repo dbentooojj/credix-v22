@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, useRef, type ReactNode } from "react";
+import { useState, useEffect, useMemo, useCallback, type ReactNode } from "react";
 import {
   Ban,
   Hash,
@@ -22,15 +22,13 @@ import {
   ArrowUpDown,
   Plus,
   FlaskConical,
-  X,
 } from "lucide-react";
 import styles from "./LoanFormModal.module.css";
-import { ModalBase, ModalBtnGhost, ModalBtnPrimary, useModalFocus } from "../../../components/ModalBase";
+import { ModalBalance, ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass, modalLabelClass } from "../../../components/ModalBase";
 import { MobileDataCard, MobileDataCardActions, MobileDataCardRow } from "../../../components/MobileDataCard";
 import { PageHeader } from "../../../components/PageHeader";
 import { useToast } from "../../../components/ToastProvider";
 import { FinancialAccountSelect, useFinancialAccounts } from "../../../components/FinancialAccountSelect";
-import { useGlobalScrollLock } from "../../../components/useGlobalScrollLock";
 import { fetchDataArray, readJsonOrThrow } from "../../../../utils/apiClient";
 import { useLoanPreview } from "./useLoanPreview";
 import type { LoanPaymentFrequency } from "../../../../utils/loanCalculator";
@@ -436,8 +434,6 @@ export function EmprestimosClient() {
 
   // Modal state
   const [showLoanModal, setShowLoanModal] = useState(false);
-  const loanModalRef = useRef<HTMLDivElement>(null);
-  const deleteModalRef = useRef<HTMLDivElement>(null);
   const [loanViewTab, setLoanViewTab] = useState<"Parcelas" | "Contrato">("Parcelas");
   const [showViewModal, setShowViewModal] = useState(false);
   const [loanModalMode, setLoanModalMode] = useState<LoanModalMode>("loan");
@@ -568,8 +564,6 @@ export function EmprestimosClient() {
   }, []);
 
   useEffect(() => { fetchData(); }, [fetchData]);
-
-  useGlobalScrollLock(showLoanModal || showDeleteModal);
 
   // --- Cálculo dinâmico do resumo ---
   const previewInput = useMemo(() => ({
@@ -894,8 +888,6 @@ export function EmprestimosClient() {
     setShowLoanModal(false);
     setSelectedLoanId(null);
   }
-  useModalFocus(showLoanModal, closeLoanModal, loanModalRef);
-  useModalFocus(showDeleteModal, () => setShowDeleteModal(false), deleteModalRef);
 
   function closeViewModal() {
     setShowViewModal(false);
@@ -2255,17 +2247,11 @@ export function EmprestimosClient() {
           title={selectedLoanView.debtorName}
           subtitle={`Empréstimo #${selectedLoanView.id}`}
           size="max-w-xl"
-          bodyClassName="bg-white"
+          icon={Banknote}
           footer={canWriteOffSelectedLoan || canReactivateSelectedLoan || canEditSelectedLoan ? (
             <>
               {canWriteOffSelectedLoan ? (
-                <button
-                  type="button"
-                  onClick={openWriteOffModal}
-                  className="rounded-lg px-3 py-2 text-sm font-medium text-[#526079] hover:bg-slate-50 hover:text-rose-700"
-                >
-                  Marcar como perdido
-                </button>
+                <ModalBtnGhost onClick={openWriteOffModal}>Marcar como perdido</ModalBtnGhost>
               ) : null}
               {canReactivateSelectedLoan ? (
                 <ModalBtnPrimary onClick={openReactivateModal}>
@@ -2286,13 +2272,11 @@ export function EmprestimosClient() {
           ) : null}
         >
           <section className="pb-5 pt-1" aria-label="Resumo financeiro">
-            <div className="flex items-center justify-between gap-3">
-              <p className="text-sm font-medium text-[#46546a]">{selectedLoanView.status === "Perdido" ? "Saldo baixado" : "Saldo em aberto"}</p>
-              <span className={`rounded-full border px-2.5 py-0.5 text-xs font-semibold ${selectedLoanView.statusBadgeClass}`}>{selectedLoanView.status}</span>
-            </div>
-            <p className="mt-1 text-3xl font-bold tracking-tight text-slate-900 tabular-nums">
-              {formatCurrency(selectedLoanView.status === "Perdido" ? selectedLoanView.writtenOffReceivable : selectedLoanOutstanding)}
-            </p>
+            <ModalBalance
+              label={selectedLoanView.status === "Perdido" ? "Saldo baixado" : "Saldo em aberto"}
+              value={formatCurrency(selectedLoanView.status === "Perdido" ? selectedLoanView.writtenOffReceivable : selectedLoanOutstanding)}
+              heading={<span className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold ${selectedLoanView.statusBadgeClass}`}>{selectedLoanView.status}</span>}
+            />
             <p className="mt-2 text-sm text-[#46546a]">{formatCurrency(selectedLoanView.principal)} emprestados · {formatCurrency(selectedLoanView.total)} no contrato</p>
           </section>
 
@@ -2373,6 +2357,7 @@ export function EmprestimosClient() {
         <ModalBase
           open={showWriteOffModal}
           onClose={() => { if (!saving) { setShowWriteOffModal(false); setShowViewModal(true); } }}
+          icon={Ban}
           title={`Marcar empréstimo #${selectedLoan.id} como perdido`}
           size="max-w-lg"
           bodyClassName="space-y-4 bg-slate-50"
@@ -2382,18 +2367,13 @@ export function EmprestimosClient() {
             </ModalBtnPrimary>
           }
         >
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
-            <span className="text-sm font-semibold text-slate-600">Saldo a baixar</span>
-            <strong className="text-lg text-slate-900">{formatCurrency(selectedLoanOutstanding)}</strong>
-          </div>
-          <label className="block text-sm font-semibold text-slate-700">
-            Data da perda
-            <input type="date" value={writeOffDate} max={getTodayIsoInAppTimeZone()} onChange={(event) => setWriteOffDate(event.target.value)} className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900" />
-          </label>
-          <label className="block text-sm font-semibold text-slate-700">
-            Motivo
-            <textarea value={writeOffReason} maxLength={1000} rows={2} onChange={(event) => setWriteOffReason(event.target.value)} placeholder="Descreva o motivo da baixa" className="mt-1 block w-full rounded-xl border border-slate-300 bg-white px-3 py-2 text-slate-900" />
-          </label>
+          <ModalBalance label="Saldo a baixar" value={formatCurrency(selectedLoanOutstanding)} />
+          <ModalField label="Data da perda">
+            <input type="date" value={writeOffDate} max={getTodayIsoInAppTimeZone()} onChange={(event) => setWriteOffDate(event.target.value)} className={modalInputClass} />
+          </ModalField>
+          <ModalField label="Motivo">
+            <textarea value={writeOffReason} maxLength={1000} rows={2} onChange={(event) => setWriteOffReason(event.target.value)} placeholder="Descreva o motivo da baixa" className={modalInputClass} />
+          </ModalField>
         </ModalBase>
       ) : null}
 
@@ -2401,6 +2381,7 @@ export function EmprestimosClient() {
         <ModalBase
           open={showReactivateModal}
           onClose={() => { if (!saving) { setShowReactivateModal(false); setShowViewModal(true); } }}
+          icon={CheckCircle2}
           title={`Reativar empréstimo #${selectedLoan.id}`}
           size="max-w-lg"
           bodyClassName="space-y-4 bg-slate-50"
@@ -2411,370 +2392,332 @@ export function EmprestimosClient() {
           }
         >
           <p className="text-sm text-slate-600">As parcelas voltam à cobrança e podem receber pagamentos.</p>
-          <div className="flex items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white px-4 py-3">
-            <span className="text-sm font-semibold text-slate-600">Saldo a restaurar</span>
-            <strong className="text-lg text-slate-900">{formatCurrency(selectedLoanOutstanding)}</strong>
-          </div>
+          <ModalBalance label="Saldo a restaurar" value={formatCurrency(selectedLoanOutstanding)} />
         </ModalBase>
       ) : null}
 
       {/* ===== MODAL: NOVO EMPRÉSTIMO / NOVA SIMULAÇÃO ===== */}
-      {showLoanModal && (
-        <div
-          className={styles.overlay}
-          onClick={closeLoanModal}
-        >
-          <div
-            ref={loanModalRef}
-            tabIndex={-1}
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="loan-form-dialog-title"
-            className={styles.dialog}
-            onClick={(e) => e.stopPropagation()}
-          >
-            {/* Header */}
-            <div className={styles.header}>
-              <div className={styles.titleGroup}>
-                <span className={styles.titleIcon} aria-hidden="true"><Banknote /></span>
-                <h2 id="loan-form-dialog-title">
-                  {loanModalMode === "loan"
-                    ? "Novo empréstimo"
-                    : loanModalMode === "simulation"
-                      ? "Nova simulação"
-                      : `Editar empréstimo #${selectedLoan?.id ?? ""}`}
-                </h2>
-              </div>
-              <button aria-label="Fechar" type="button" onClick={closeLoanModal} className={styles.close}><X className="h-5 w-5" /></button>
-            </div>
-
-            <div className={styles.body}>
-              <div className={styles.fieldsColumn}>
-                <fieldset disabled={isLockedLoanModal} className={styles.fields}>
-                  {isLockedLoanModal ? (
-                    <div className={styles.notice}>
-                      Este empréstimo já possui parcela paga. Por regra, ele não pode mais ser alterado.
-                    </div>
-                  ) : null}
-                  {/* Informações básicas */}
+      <ModalBase
+        open={showLoanModal}
+        onClose={closeLoanModal}
+        icon={Banknote}
+        title={loanModalMode === "loan" ? "Novo empréstimo" : isSimulationLoanModal ? "Nova simulação" : `Editar empréstimo #${selectedLoan?.id ?? ""}`}
+        size={styles.loanDialog}
+        bodyClassName={styles.body}
+        footer={isLockedLoanModal ? (
+          <ModalBtnGhost onClick={closeLoanModal}>Fechar</ModalBtnGhost>
+        ) : loanModalMode === "loan" ? (
+          <ModalBtnPrimary onClick={() => setShowLoanCreateConfirm(true)} disabled={saving || !canSubmitLoan}>
+            <Check aria-hidden="true" />{saving ? "Salvando..." : "Salvar empréstimo"}
+          </ModalBtnPrimary>
+        ) : isEditingLoanModal ? (
+          <ModalBtnPrimary onClick={handleUpdateLoan} disabled={saving || !canSubmitLoan}>
+            {saving ? "Salvando..." : "Salvar alterações"}
+          </ModalBtnPrimary>
+        ) : (
+          <>
+            <ModalBtnGhost onClick={() => handleSaveSimulation()} disabled={saving || !canSubmitLoan}>
+              {saving ? "Salvando..." : "Salvar simulação"}
+            </ModalBtnGhost>
+            <ModalBtnPrimary onClick={handleSendWhatsApp} disabled={saving || !canSubmitLoan}>Enviar WhatsApp</ModalBtnPrimary>
+          </>
+        )}
+      >
+          <div className={styles.fieldsColumn}>
+            <fieldset disabled={isLockedLoanModal} className={styles.fields}>
+              {isLockedLoanModal ? (
+                <div className={styles.notice}>
+                  Este empréstimo já possui parcela paga. Por regra, ele não pode mais ser alterado.
+                </div>
+              ) : null}
+              {/* Informações básicas */}
+              <div>
+                <h3 className={styles.sectionTitle}><ClipboardList aria-hidden="true" />Informações básicas</h3>
+                <div className={styles.pair}>
                   <div>
-                    <h3 className={styles.sectionTitle}><ClipboardList aria-hidden="true" />Informações básicas</h3>
-                    <div className={styles.pair}>
-                      <div>
-                        <label htmlFor="loan-client">Cliente*</label>
-                        <select
-                          id="loan-client"
-                          className={styles.control}
-                          required
-                          value={formClientId}
-                          onChange={(event) => {
-                            const nextClientId = event.target.value;
-                            const hasPendingSchedule = installments.some((item) => {
-                              const clientId = item.debtor_id ?? item.client_id ?? item.clientId;
-                              return sameId(clientId, nextClientId) && isInstallmentCollectible(item);
-                            });
+                    <label className={modalLabelClass} htmlFor="loan-client">Cliente*</label>
+                    <select
+                      id="loan-client"
+                      className={modalInputClass}
+                      required
+                      value={formClientId}
+                      onChange={(event) => {
+                        const nextClientId = event.target.value;
+                        const hasPendingSchedule = installments.some((item) => {
+                          const clientId = item.debtor_id ?? item.client_id ?? item.clientId;
+                          return sameId(clientId, nextClientId) && isInstallmentCollectible(item);
+                        });
 
-                            setFormClientId(nextClientId);
-                            setFormScheduleView(
-                              supportsConsolidatedSchedule && hasPendingSchedule
-                                ? "consolidated"
-                                : "new",
-                            );
-                          }}
-                        >
-                          <option value="">Selecione o cliente</option>
-                          {clientOptions.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                        </select>
-                      </div>
-                      <div>
-                        <label htmlFor="loan-principal">Valor principal (R$)</label>
-                        <input id="loan-principal" className={styles.control} inputMode="decimal" maxLength={24} type="text" placeholder="0,00" value={formPrincipal} onChange={(e) => setFormPrincipal(formatCurrencyInput(e.target.value))} />
-                      </div>
-                    </div>
+                        setFormClientId(nextClientId);
+                        setFormScheduleView(
+                          supportsConsolidatedSchedule && hasPendingSchedule
+                            ? "consolidated"
+                            : "new",
+                        );
+                      }}
+                    >
+                      <option value="">Selecione o cliente</option>
+                      {clientOptions.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+                    </select>
                   </div>
-
-                  {/* Condições */}
                   <div>
-                    <h3 className={styles.sectionTitle}><SlidersHorizontal aria-hidden="true" />Condições</h3>
-                    <div className={styles.terms}>
-                      <div>
-                        <label htmlFor="loan-interest">Tipo de juros</label>
-                        <select id="loan-interest" className={styles.control} value={formInterestType} onChange={(e) => setFormInterestType(e.target.value as "composto" | "simples" | "fixo")}>
-                          <option value="composto">Composto %</option>
-                          <option value="simples">Simples %</option>
-                          <option value="fixo">Fixo (valor total)</option>
-                        </select>
-                      </div>
-                      <div>
-                        <label htmlFor="loan-rate">{formInterestType === "fixo" ? "Acréscimo fixo (R$)" : "Taxa mensal (%)*"}</label>
-                        <input
-                          id="loan-rate"
-                          className={styles.control}
-                          inputMode={formInterestType === "fixo" ? "decimal" : "decimal"}
-                          maxLength={formInterestType === "fixo" ? 24 : undefined}
-                          type={formInterestType === "fixo" ? "text" : "number"}
-                          min="0"
-                          step="0.01"
-                          placeholder={formInterestType === "fixo" ? "Ex: 500" : "Ex: 8"}
-                          value={formInterestType === "fixo" ? formFixedAddition : formRate}
-                          onChange={(e) => {
-                            if (formInterestType === "fixo") {
-                              setFormFixedAddition(formatCurrencyInput(e.target.value));
-                              return;
-                            }
-                            setFormRate(e.target.value);
-                          }}
-                        />
-                      </div>
-                      <div>
-                        <label htmlFor="loan-installments">{formCalcByInstallment ? "Valor da parcela (R$)" : "Parcelas*"}</label>
-                        <input
-                          id="loan-installments"
-                          aria-invalid={loanSummary.autoInstallmentError ? true : undefined}
-                          aria-describedby={loanSummary.autoInstallmentError ? "loan-installment-error" : undefined}
-                          className={styles.control}
-                          inputMode={formCalcByInstallment ? "decimal" : "numeric"}
-                          maxLength={formCalcByInstallment ? 24 : undefined}
-                          type={formCalcByInstallment ? "text" : "number"}
-                          min={formCalcByInstallment ? "0.01" : "1"}
-                          max={formCalcByInstallment ? undefined : "96"}
-                          step={formCalcByInstallment ? "0.01" : "1"}
-                          placeholder={formCalcByInstallment ? "0,00" : ""}
-                          value={formCalcByInstallment ? formMaxInstallment : formInstallments}
-                          onChange={(e) => {
-                            if (formCalcByInstallment) {
-                              setFormMaxInstallment(formatCurrencyInput(e.target.value));
-                              return;
-                            }
-                            setFormInstallments(e.target.value);
-                          }}
-                        />
-                      </div>
-                    </div>
-                    <div className="mt-3">
-                      <p className={styles.fieldLabel}>Frequência de pagamento</p>
-                      <div className={styles.frequency} role="group" aria-label="Frequência de pagamento">
-                        {([
-                          ["daily", "Diário"],
-                          ["weekly", "Semanal"],
-                          ["biweekly", "Quinzenal"],
-                          ["monthly", "Mensal"],
-                        ] as const).map(([value, label]) => (
-                          <button
-                            key={value}
-                            type="button"
-                            aria-pressed={formPaymentFrequency === value}
-                            onClick={() => applyPaymentFrequency(value)}
-                            className={styles.frequencyOption}
-                          >
-                            {label}
-                          </button>
-                        ))}
-                      </div>
-                    </div>
-                    <div className={styles.calcMode}>
-                      <div>
-                        <span id="loan-calc-mode" className={styles.fieldLabel}>Calcular por valor da parcela</span>
-                        <p
-                          id="loan-calc-hint"
-                          className={styles.hint}
-                          title={formCalcByInstallment
-                            ? "A quantidade de parcelas é atualizada depois que você termina de digitar o valor da parcela."
-                            : "Ative para calcular automaticamente a quantidade de parcelas pelo valor informado."}
-                        >
-                          {formCalcByInstallment
-                            ? previewPending
-                              ? "Calculando quantidade de parcelas..."
-                              : `Quantidade calculada: ${loanSummary.installmentsCount > 0 ? loanSummary.installmentsCount : "-"} parcela(s).`
-                            : "Quantidade de parcelas informada manualmente."}
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() => setFormCalcByInstallment(!formCalcByInstallment)}
-                        aria-pressed={formCalcByInstallment}
-                        aria-labelledby="loan-calc-mode"
-                        aria-describedby="loan-calc-hint"
-                        className={styles.toggle}
-                      >
-                        <span />
-                      </button>
-                    </div>
-                    {loanSummary.autoInstallmentError && (
-                      <p id="loan-installment-error" className={styles.error} role="status">{loanSummary.autoInstallmentError}</p>
-                    )}
+                    <label className={modalLabelClass} htmlFor="loan-principal">Valor principal (R$)</label>
+                    <input id="loan-principal" className={modalInputClass} inputMode="decimal" maxLength={24} type="text" placeholder="0,00" value={formPrincipal} onChange={(e) => setFormPrincipal(formatCurrencyInput(e.target.value))} />
                   </div>
-
-                  {/* Datas */}
-                  <div>
-                    <h3 className={styles.sectionTitle}><Calendar aria-hidden="true" />Datas</h3>
-                    <div className={styles.pair}>
-                      <div>
-                        <label htmlFor="loan-start">Data de início</label>
-                        <input id="loan-start" className={styles.control} type="date" value={formStartDate} onChange={(e) => { setFormStartDate(e.target.value); setFormFirstDue(getDefaultFirstDueDate(e.target.value, formPaymentFrequency)); clearCustomDueDates(); }} />
-                      </div>
-                      <div>
-                        <label htmlFor="loan-first-due">1º vencimento</label>
-                        <input id="loan-first-due" className={styles.control} type="date" value={formFirstDue} onChange={(e) => { setFormFirstDue(e.target.value); clearCustomDueDates(); }} />
-                      </div>
-                    </div>
-                  </div>
-                </fieldset>
-                <div className={styles.notes}>
-                  <label htmlFor="loan-notes">Observações</label>
-                  <textarea
-                    id="loan-notes"
-                    className={styles.control}
-                    placeholder="Observações sobre o empréstimo"
-                    value={formObservations}
-                    onChange={(e) => setFormObservations(e.target.value)}
-                  />
                 </div>
               </div>
-              <div className={styles.reviewColumn}>
-                <section className={styles.summary} aria-busy={previewPending} aria-labelledby="loan-summary-title">
-                  <div className={styles.balance}>
-                    <h3 id="loan-summary-title"><WalletCards aria-hidden="true" />Resumo do empréstimo</h3>
-                    <dl>
-                      <dt>Valor total</dt>
-                      <dd>{formatCurrency(loanSummary.totalAmount)}</dd>
-                    </dl>
-                  </div>
-                  <div className={styles.summaryBody}>
-                    <dl className={styles.metrics}>
-                      <div><dt>Valor da parcela</dt><dd>{formatCurrency(loanSummary.installmentAmount)}</dd></div>
-                      <div><dt>Parcelas</dt><dd>{loanSummary.installments}</dd></div>
-                    </dl>
-                    <dl className={styles.details}>
-                      <div><dt>Frequência</dt><dd>{translatePaymentFrequency(formPaymentFrequency)}<small>{describePaymentFrequency(formPaymentFrequency)}</small></dd></div>
-                      <div><dt>Taxa</dt><dd>{loanSummary.rateLabel}<small>{loanSummary.rateValue}</small></dd></div>
-                      <div><dt>1º vencimento</dt><dd>{(loanSummary.dueDates[0] || loanSummary.firstDue) !== "--/--/----" ? dateFormatter.format(new Date((loanSummary.dueDates[0] || loanSummary.firstDue) + "T12:00:00")) : "--/--/----"}</dd></div>
-                    </dl>
-                    <p className={styles.mode}>{previewPending ? "Atualizando prévia…" : loanSummary.modeLabel}</p>
-                  </div>
-                </section>
-                <fieldset disabled={isLockedLoanModal} className={styles.preview} aria-labelledby="loan-preview-title">
-                  <div className={styles.previewHeading}>
-                    <h3 id="loan-preview-title" className={styles.sectionTitle}>
-                      <CalendarDays aria-hidden="true" />
-                      {showConsolidatedSchedule ? "Agenda atualizada" : "Prévia das parcelas"}
-                    </h3>
-                    <div className={styles.previewActions}>
-                      {!showConsolidatedSchedule && !isLockedLoanModal && formCustomDueDates.some((date) => isIsoDateString(date)) ? (
-                        <button
-                          onClick={clearCustomDueDates}
-                          type="button"
-                        >
-                          Restaurar datas
-                        </button>
-                      ) : null}
-                      {supportsConsolidatedSchedule && hasExistingPendingSchedule ? (
-                        <button
-                          onClick={() => setFormScheduleView(showConsolidatedSchedule ? "new" : "consolidated")}
-                          type="button"
-                        >
-                          {showConsolidatedSchedule ? "Ver novo valor" : "Ver agenda final"}
-                        </button>
-                      ) : null}
-                    </div>
-                  </div>
-                  <div className={styles.schedule}>
-                    {showConsolidatedSchedule ? (
-                      consolidatedSchedule.length === 0 ? (
-                        <p className={styles.empty}><CalendarDays aria-hidden="true" />Preencha os campos para visualizar a agenda atualizada.</p>
-                      ) : (
-                        consolidatedSchedule.map((item) => (
-                          <div key={item.dueDate} className={styles.scheduleRow}>
-                            <div className={styles.rowTop}>
-                              <p className={styles.rowLabel}>Dia {formatDatePtBr(item.dueDate)}</p>
-                              <p className={styles.rowAmount}>{formatCurrency(item.totalAmount)}</p>
-                            </div>
-                            <p className={styles.hint}>
-                              {item.existingAmount > 0 && item.newAmount > 0
-                                ? `${formatCurrency(item.existingAmount)} atuais + ${formatCurrency(item.newAmount)} novos`
-                                : item.existingAmount > 0
-                                  ? `${formatCurrency(item.existingAmount)} da agenda atual`
-                                  : loanModalMode === "simulation"
-                                    ? `${formatCurrency(item.newAmount)} da nova simulação`
-                                    : `${formatCurrency(item.newAmount)} do novo empréstimo`}
-                            </p>
-                          </div>
-                        ))
-                      )
-                    ) : loanSummary.plan.length === 0 ? (
-                      <p className={styles.empty}><CalendarDays aria-hidden="true" />Preencha os campos para visualizar as parcelas.</p>
-                    ) : (
-                      loanSummary.plan.map((item) => (
-                        <div key={item.installmentNumber} className={styles.scheduleRow}>
-                          <div className={styles.rowTop}>
-                            <p className={styles.rowLabel}>Parcela #{item.installmentNumber}</p>
-                            <p className={styles.rowAmount}>{formatCurrency(item.amount)}</p>
-                          </div>
-                          <div className={styles.rowDetails}>
-                            <div className="flex items-center gap-2">
-                              <p className={styles.hint}>
-                                Vencimento: {item.dueDate ? dateFormatter.format(new Date(item.dueDate + "T12:00:00")) : "--/--/----"}
-                              </p>
-                              <label
-                                className={styles.dateEdit}
-                                title={`Editar vencimento da parcela #${item.installmentNumber}`}
-                              >
-                                <Calendar className="h-3.5 w-3.5" />
-                                <input
-                                  aria-label={`Editar vencimento da parcela #${item.installmentNumber}`}
-                                  onChange={(event) => applyInstallmentDueDate(item.installmentNumber - 1, event.target.value)}
-                                  type="date"
-                                  value={item.dueDate || ""}
-                                />
-                              </label>
-                            </div>
-                            <p className={styles.hint}>Juros: {formatCurrency(item.interestAmount)}</p>
-                          </div>
-                        </div>
-                      ))
-                    )}
-                  </div>
-                  {dueDatesValidationMessage ? (
-                    <p className={styles.error} role="status">{dueDatesValidationMessage}</p>
-                  ) : showConsolidatedSchedule ? (
-                    <p className={styles.previewHint}>
-                      Parcelas pendentes somadas {loanModalMode === "simulation" ? "à nova simulação" : "ao novo empréstimo"} por data.
-                    </p>
-                  ) : (
-                    <p className={styles.previewHint}>Você pode ajustar o vencimento de cada parcela diretamente na prévia.</p>
-                  )}
-                </fieldset>
-              </div>
-            </div>
 
-            {/* Footer */}
-            <div className={styles.footer}>
-              {isLockedLoanModal ? (
-                <button onClick={closeLoanModal} className={styles.secondary}>
-                  Fechar
-                </button>
-              ) : loanModalMode === "loan" ? (
-                <button onClick={() => setShowLoanCreateConfirm(true)} disabled={saving || !canSubmitLoan} className={styles.primary}>
-                  <Check aria-hidden="true" />{saving ? "Salvando..." : "Salvar empréstimo"}
-                </button>
-              ) : isEditingLoanModal ? (
-                <button onClick={handleUpdateLoan} disabled={saving || !canSubmitLoan} className={styles.primary}>
-                  {saving ? "Salvando..." : "Salvar alterações"}
-                </button>
-              ) : (
-                <>
-                  <button onClick={() => handleSaveSimulation()} disabled={saving || !canSubmitLoan} className={styles.secondary}>
-                    {saving ? "Salvando..." : "Salvar simulação"}
+              {/* Condições */}
+              <div>
+                <h3 className={styles.sectionTitle}><SlidersHorizontal aria-hidden="true" />Condições</h3>
+                <div className={styles.terms}>
+                  <div>
+                    <label className={modalLabelClass} htmlFor="loan-interest">Tipo de juros</label>
+                    <select id="loan-interest" className={modalInputClass} value={formInterestType} onChange={(e) => setFormInterestType(e.target.value as "composto" | "simples" | "fixo")}>
+                      <option value="composto">Composto %</option>
+                      <option value="simples">Simples %</option>
+                      <option value="fixo">Fixo (valor total)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className={modalLabelClass} htmlFor="loan-rate">{formInterestType === "fixo" ? "Acréscimo fixo (R$)" : "Taxa mensal (%)*"}</label>
+                    <input
+                      id="loan-rate"
+                      className={modalInputClass}
+                      inputMode={formInterestType === "fixo" ? "decimal" : "decimal"}
+                      maxLength={formInterestType === "fixo" ? 24 : undefined}
+                      type={formInterestType === "fixo" ? "text" : "number"}
+                      min="0"
+                      step="0.01"
+                      placeholder={formInterestType === "fixo" ? "Ex: 500" : "Ex: 8"}
+                      value={formInterestType === "fixo" ? formFixedAddition : formRate}
+                      onChange={(e) => {
+                        if (formInterestType === "fixo") {
+                          setFormFixedAddition(formatCurrencyInput(e.target.value));
+                          return;
+                        }
+                        setFormRate(e.target.value);
+                      }}
+                    />
+                  </div>
+                  <div>
+                    <label className={modalLabelClass} htmlFor="loan-installments">{formCalcByInstallment ? "Valor da parcela (R$)" : "Parcelas*"}</label>
+                    <input
+                      id="loan-installments"
+                      aria-invalid={loanSummary.autoInstallmentError ? true : undefined}
+                      aria-describedby={loanSummary.autoInstallmentError ? "loan-installment-error" : undefined}
+                      className={modalInputClass}
+                      inputMode={formCalcByInstallment ? "decimal" : "numeric"}
+                      maxLength={formCalcByInstallment ? 24 : undefined}
+                      type={formCalcByInstallment ? "text" : "number"}
+                      min={formCalcByInstallment ? "0.01" : "1"}
+                      max={formCalcByInstallment ? undefined : "96"}
+                      step={formCalcByInstallment ? "0.01" : "1"}
+                      placeholder={formCalcByInstallment ? "0,00" : ""}
+                      value={formCalcByInstallment ? formMaxInstallment : formInstallments}
+                      onChange={(e) => {
+                        if (formCalcByInstallment) {
+                          setFormMaxInstallment(formatCurrencyInput(e.target.value));
+                          return;
+                        }
+                        setFormInstallments(e.target.value);
+                      }}
+                    />
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <p className={modalLabelClass}>Frequência de pagamento</p>
+                  <div className={styles.frequency} role="group" aria-label="Frequência de pagamento">
+                    {([
+                      ["daily", "Diário"],
+                      ["weekly", "Semanal"],
+                      ["biweekly", "Quinzenal"],
+                      ["monthly", "Mensal"],
+                    ] as const).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        aria-pressed={formPaymentFrequency === value}
+                        onClick={() => applyPaymentFrequency(value)}
+                        className={styles.frequencyOption}
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className={styles.calcMode}>
+                  <div>
+                    <span id="loan-calc-mode" className={`${modalLabelClass} ${styles.modeLabel}`}>Calcular por valor da parcela</span>
+                    <p
+                      id="loan-calc-hint"
+                      className={styles.hint}
+                      title={formCalcByInstallment
+                        ? "A quantidade de parcelas é atualizada depois que você termina de digitar o valor da parcela."
+                        : "Ative para calcular automaticamente a quantidade de parcelas pelo valor informado."}
+                    >
+                      {formCalcByInstallment
+                        ? previewPending
+                          ? "Calculando quantidade de parcelas..."
+                          : `Quantidade calculada: ${loanSummary.installmentsCount > 0 ? loanSummary.installmentsCount : "-"} parcela(s).`
+                        : "Quantidade de parcelas informada manualmente."}
+                    </p>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setFormCalcByInstallment(!formCalcByInstallment)}
+                    aria-pressed={formCalcByInstallment}
+                    aria-labelledby="loan-calc-mode"
+                    aria-describedby="loan-calc-hint"
+                    className={styles.toggle}
+                  >
+                    <span />
                   </button>
-                  <button onClick={handleSendWhatsApp} disabled={saving || !canSubmitLoan} className={styles.primary}>
-                    Enviar WhatsApp
-                  </button>
-                </>
-              )}
+                </div>
+                {loanSummary.autoInstallmentError && (
+                  <p id="loan-installment-error" className={styles.error} role="status">{loanSummary.autoInstallmentError}</p>
+                )}
+              </div>
+
+              {/* Datas */}
+              <div>
+                <h3 className={styles.sectionTitle}><Calendar aria-hidden="true" />Datas</h3>
+                <div className={styles.pair}>
+                  <div>
+                    <label className={modalLabelClass} htmlFor="loan-start">Data de início</label>
+                    <input id="loan-start" className={modalInputClass} type="date" value={formStartDate} onChange={(e) => { setFormStartDate(e.target.value); setFormFirstDue(getDefaultFirstDueDate(e.target.value, formPaymentFrequency)); clearCustomDueDates(); }} />
+                  </div>
+                  <div>
+                    <label className={modalLabelClass} htmlFor="loan-first-due">1º vencimento</label>
+                    <input id="loan-first-due" className={modalInputClass} type="date" value={formFirstDue} onChange={(e) => { setFormFirstDue(e.target.value); clearCustomDueDates(); }} />
+                  </div>
+                </div>
+              </div>
+            </fieldset>
+            <div className={styles.notes}>
+              <label className={modalLabelClass} htmlFor="loan-notes">Observações</label>
+              <textarea
+                id="loan-notes"
+                className={modalInputClass}
+                placeholder="Observações sobre o empréstimo"
+                value={formObservations}
+                onChange={(e) => setFormObservations(e.target.value)}
+              />
             </div>
           </div>
-        </div>
-      )}
+          <div className={styles.reviewColumn}>
+            <section className={styles.summary} aria-busy={previewPending} aria-labelledby="loan-summary-title">
+              <ModalBalance
+                heading={<h3 id="loan-summary-title"><WalletCards aria-hidden="true" />Resumo do empréstimo</h3>}
+                label="Valor total"
+                value={formatCurrency(loanSummary.totalAmount)}
+              />
+              <div className={styles.summaryBody}>
+                <dl className={styles.metrics}>
+                  <div><dt>Valor da parcela</dt><dd>{formatCurrency(loanSummary.installmentAmount)}</dd></div>
+                  <div><dt>Parcelas</dt><dd>{loanSummary.installments}</dd></div>
+                </dl>
+                <dl className={styles.details}>
+                  <div><dt>Frequência</dt><dd>{translatePaymentFrequency(formPaymentFrequency)}<small>{describePaymentFrequency(formPaymentFrequency)}</small></dd></div>
+                  <div><dt>Taxa</dt><dd>{loanSummary.rateLabel}<small>{loanSummary.rateValue}</small></dd></div>
+                  <div><dt>1º vencimento</dt><dd>{(loanSummary.dueDates[0] || loanSummary.firstDue) !== "--/--/----" ? dateFormatter.format(new Date((loanSummary.dueDates[0] || loanSummary.firstDue) + "T12:00:00")) : "--/--/----"}</dd></div>
+                </dl>
+                <p className={styles.mode}>{previewPending ? "Atualizando prévia…" : loanSummary.modeLabel}</p>
+              </div>
+            </section>
+            <fieldset disabled={isLockedLoanModal} className={styles.preview} aria-labelledby="loan-preview-title">
+              <div className={styles.previewHeading}>
+                <h3 id="loan-preview-title" className={styles.sectionTitle}>
+                  <CalendarDays aria-hidden="true" />
+                  {showConsolidatedSchedule ? "Agenda atualizada" : "Prévia das parcelas"}
+                </h3>
+                <div className={styles.previewActions}>
+                  {!showConsolidatedSchedule && !isLockedLoanModal && formCustomDueDates.some((date) => isIsoDateString(date)) ? (
+                    <button
+                      onClick={clearCustomDueDates}
+                      type="button"
+                    >
+                      Restaurar datas
+                    </button>
+                  ) : null}
+                  {supportsConsolidatedSchedule && hasExistingPendingSchedule ? (
+                    <button
+                      onClick={() => setFormScheduleView(showConsolidatedSchedule ? "new" : "consolidated")}
+                      type="button"
+                    >
+                      {showConsolidatedSchedule ? "Ver novo valor" : "Ver agenda final"}
+                    </button>
+                  ) : null}
+                </div>
+              </div>
+              <div className={styles.schedule}>
+                {showConsolidatedSchedule ? (
+                  consolidatedSchedule.length === 0 ? (
+                    <p className={styles.empty}><CalendarDays aria-hidden="true" />Preencha os campos para visualizar a agenda atualizada.</p>
+                  ) : (
+                    consolidatedSchedule.map((item) => (
+                      <div key={item.dueDate} className={styles.scheduleRow}>
+                        <div className={styles.rowTop}>
+                          <p className={styles.rowLabel}>Dia {formatDatePtBr(item.dueDate)}</p>
+                          <p className={styles.rowAmount}>{formatCurrency(item.totalAmount)}</p>
+                        </div>
+                        <p className={styles.hint}>
+                          {item.existingAmount > 0 && item.newAmount > 0
+                            ? `${formatCurrency(item.existingAmount)} atuais + ${formatCurrency(item.newAmount)} novos`
+                            : item.existingAmount > 0
+                              ? `${formatCurrency(item.existingAmount)} da agenda atual`
+                              : loanModalMode === "simulation"
+                                ? `${formatCurrency(item.newAmount)} da nova simulação`
+                                : `${formatCurrency(item.newAmount)} do novo empréstimo`}
+                        </p>
+                      </div>
+                    ))
+                  )
+                ) : loanSummary.plan.length === 0 ? (
+                  <p className={styles.empty}><CalendarDays aria-hidden="true" />Preencha os campos para visualizar as parcelas.</p>
+                ) : (
+                  loanSummary.plan.map((item) => (
+                    <div key={item.installmentNumber} className={styles.scheduleRow}>
+                      <div className={styles.rowTop}>
+                        <p className={styles.rowLabel}>Parcela #{item.installmentNumber}</p>
+                        <p className={styles.rowAmount}>{formatCurrency(item.amount)}</p>
+                      </div>
+                      <div className={styles.rowDetails}>
+                        <div className="flex items-center gap-2">
+                          <p className={styles.hint}>
+                            Vencimento: {item.dueDate ? dateFormatter.format(new Date(item.dueDate + "T12:00:00")) : "--/--/----"}
+                          </p>
+                          <label
+                            className={styles.dateEdit}
+                            title={`Editar vencimento da parcela #${item.installmentNumber}`}
+                          >
+                            <Calendar className="h-3.5 w-3.5" />
+                            <input
+                              aria-label={`Editar vencimento da parcela #${item.installmentNumber}`}
+                              onChange={(event) => applyInstallmentDueDate(item.installmentNumber - 1, event.target.value)}
+                              type="date"
+                              value={item.dueDate || ""}
+                            />
+                          </label>
+                        </div>
+                        <p className={styles.hint}>Juros: {formatCurrency(item.interestAmount)}</p>
+                      </div>
+                    </div>
+                  ))
+                )}
+              </div>
+              {dueDatesValidationMessage ? (
+                <p className={styles.error} role="status">{dueDatesValidationMessage}</p>
+              ) : showConsolidatedSchedule ? (
+                <p className={styles.previewHint}>
+                  Parcelas pendentes somadas {loanModalMode === "simulation" ? "à nova simulação" : "ao novo empréstimo"} por data.
+                </p>
+              ) : (
+                <p className={styles.previewHint}>Você pode ajustar o vencimento de cada parcela diretamente na prévia.</p>
+              )}
+            </fieldset>
+          </div>
+      </ModalBase>
 
       {showLoanCreateConfirm ? (
         <ModalBase
@@ -2807,6 +2750,7 @@ export function EmprestimosClient() {
         <ModalBase
           open={Boolean(simulationConfirmAction)}
           onClose={() => setSimulationConfirmAction(null)}
+          icon={FlaskConical}
           title={simulationConfirmAction.type === "approve" ? "Aprovar simulação" : "Descartar simulação"}
           subtitle={
             simulationConfirmAction.type === "approve"
@@ -2845,29 +2789,23 @@ export function EmprestimosClient() {
       ) : null}
 
       {/* ===== MODAL: EXCLUIR EMPRESTIMO ===== */}
-      {showDeleteModal && (
-        <div
-          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 px-4 py-4 backdrop-blur-sm sm:px-5 sm:py-5"
-          onClick={() => setShowDeleteModal(false)}
-          style={{
-            paddingTop: "calc(1rem + var(--safe-area-top))",
-            paddingBottom: "calc(1rem + var(--safe-area-bottom))",
-            paddingLeft: "max(1rem, env(safe-area-inset-left, 0px))",
-            paddingRight: "max(1rem, env(safe-area-inset-right, 0px))",
-          }}
-        >
-          <div ref={deleteModalRef} tabIndex={-1} role="dialog" aria-modal="true" aria-labelledby="delete-loan-dialog-title" className="w-full max-w-md rounded-2xl border border-slate-700/60 bg-slate-900 p-6 shadow-2xl" onClick={(e) => e.stopPropagation()}>
-            {deletingLoan?.status !== "PENDENTE" && <label className="mb-3 flex items-center gap-2 text-sm text-slate-200"><input type="checkbox" checked={fundsReturned} onChange={(event) => setFundsReturned(event.target.checked)} />Confirmo que o capital foi devolvido à conta de origem.</label>}
-            <h2 id="delete-loan-dialog-title" className="text-lg font-bold text-slate-100">Confirmar exclusão</h2>
-            <p className="mt-1 text-sm text-slate-400">Deseja excluir o empréstimo #{deletingLoan?.id}?</p>
-            <p className="mt-3 text-sm text-slate-400">Esta ação não pode ser desfeita. O empréstimo e suas parcelas serão removidos permanentemente.</p>
-            <div className="mt-5 flex justify-end gap-3">
-              <button onClick={() => setShowDeleteModal(false)} disabled={saving} className="inline-flex h-10 items-center justify-center rounded-xl border border-slate-700 bg-slate-800 px-5 text-sm font-semibold text-slate-300 hover:bg-slate-700 disabled:opacity-50">Cancelar</button>
-              <button onClick={handleDeleteLoan} disabled={saving || (deletingLoan?.status !== "PENDENTE" && !fundsReturned)} className="inline-flex h-10 items-center justify-center rounded-xl bg-red-600 px-5 text-sm font-semibold text-white hover:bg-red-500 disabled:opacity-50">{saving ? "Excluindo..." : "Excluir empréstimo"}</button>
-            </div>
-          </div>
-        </div>
-      )}
+      <ModalBase
+        open={showDeleteModal}
+        onClose={() => setShowDeleteModal(false)}
+        title="Confirmar exclusão"
+        subtitle={`Deseja excluir o empréstimo #${deletingLoan?.id}?`}
+        icon={Trash2}
+        size="max-w-md"
+        footer={<>
+          <ModalBtnGhost onClick={() => setShowDeleteModal(false)} disabled={saving}>Cancelar</ModalBtnGhost>
+          <ModalBtnPrimary onClick={handleDeleteLoan} disabled={saving || (deletingLoan?.status !== "PENDENTE" && !fundsReturned)} variant="red">
+            {saving ? "Excluindo..." : "Excluir empréstimo"}
+          </ModalBtnPrimary>
+        </>}
+      >
+        {deletingLoan?.status !== "PENDENTE" && <label className="mb-3 flex items-center gap-2 text-sm"><input type="checkbox" checked={fundsReturned} onChange={(event) => setFundsReturned(event.target.checked)} />Confirmo que o capital foi devolvido à conta de origem.</label>}
+        <p className="text-sm">Esta ação não pode ser desfeita. O empréstimo e suas parcelas serão removidos permanentemente.</p>
+      </ModalBase>
     </div>
   );
 }

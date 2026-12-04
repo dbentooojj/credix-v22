@@ -18,8 +18,6 @@ import { useToast } from "./ToastProvider";
 import { getTodayIsoInAppTimeZone } from "../../utils/dateOnlyStatus";
 import { FinancialAccountSelect, useFinancialAccounts } from "./FinancialAccountSelect";
 
-const cashAdjustmentInputClass = `${modalInputClass} min-h-[40px] py-2`;
-
 type CashAdjustmentModalOptions = {
   onSuccess?: () => void;
 };
@@ -131,7 +129,6 @@ export function CashAdjustmentModalProvider({ children }: { children: ReactNode 
       {children}
 
       <ModalBase
-        bodyClassName="py-3.5"
         footer={
           <>
             <ModalBtnGhost
@@ -148,8 +145,6 @@ export function CashAdjustmentModalProvider({ children }: { children: ReactNode 
             </ModalBtnPrimary>
           </>
         }
-        footerClassName="py-3"
-        headerClassName="py-3"
         onClose={closeCashAdjustmentModal}
         open={open}
         size="max-w-md"
@@ -158,7 +153,7 @@ export function CashAdjustmentModalProvider({ children }: { children: ReactNode 
       >
         <div className="grid grid-cols-1 gap-4">
           <FinancialAccountSelect accounts={accounts} value={financialAccountId} onChange={setFinancialAccountId} />
-          <ModalField label="Justificativa"><input className={cashAdjustmentInputClass} value={description} onChange={(event) => setDescription(event.target.value)} maxLength={300} placeholder="Motivo do ajuste" /></ModalField>
+          <ModalField label="Justificativa"><input className={modalInputClass} value={description} onChange={(event) => setDescription(event.target.value)} maxLength={300} placeholder="Motivo do ajuste" /></ModalField>
           <ModalField label="Valor">
             <div className="relative">
               <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-sm font-semibold text-slate-400">
@@ -166,7 +161,7 @@ export function CashAdjustmentModalProvider({ children }: { children: ReactNode 
               </span>
               <input
                 autoFocus
-                className={`${cashAdjustmentInputClass} pl-11 text-base font-semibold`}
+                className={`${modalInputClass} [--control-padding-left:2.75rem]`}
                 disabled={cashSaving}
                 inputMode="decimal"
                 maxLength={24}
@@ -180,7 +175,7 @@ export function CashAdjustmentModalProvider({ children }: { children: ReactNode 
 
           <ModalField label="Data do movimento">
             <input
-              className={cashAdjustmentInputClass}
+              className={modalInputClass}
               disabled={cashSaving}
               max={getTodayIsoInAppTimeZone()}
               onChange={(event) => setCashDate(event.target.value)}
@@ -192,7 +187,7 @@ export function CashAdjustmentModalProvider({ children }: { children: ReactNode 
 
           <ModalField label="Tipo da alteração">
             <select
-              className={cashAdjustmentInputClass}
+              className={modalInputClass}
               disabled={cashSaving}
               onChange={(event) => setCashType(event.target.value as "income" | "expense")}
               value={cashType}

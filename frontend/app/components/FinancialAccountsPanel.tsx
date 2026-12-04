@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Archive, ArrowLeftRight, ChevronLeft, ChevronRight, FileDown, Trash2, WalletCards } from "lucide-react";
 import { formatCurrencyInput, parseCurrencyInput } from "../../utils/currencyInput";
 import { getTodayIsoInAppTimeZone } from "../../utils/dateOnlyStatus";
 import { FinancialAccountSelect, useFinancialAccounts } from "./FinancialAccountSelect";
@@ -11,6 +11,8 @@ import { useToast } from "./ToastProvider";
 
 type Movement = { id: string; financialAccountId: number; type: "income" | "expense"; amount: number; category: string; date: string; createdAt: string; description: string; displayDescription?: string; status: string };
 type MovementPage = { data: Movement[]; summary?: { income: number; expense: number }; pagination: { page: number; pageSize: number; total: number; totalPages: number } };
+const statementFilterClass =
+  "min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#4F7EF7] focus:outline-none focus:ring-2 focus:ring-[#4F7EF7]/15 disabled:bg-slate-50 disabled:opacity-60 transition";
 const STATEMENT_PAGE_SIZE = 20;
 const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const formatMovementDate = (date: string) => {
@@ -201,6 +203,7 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
     <ModalBase
       open={archivedOpen}
       onClose={() => { if (updatingArchiveId === null) setArchivedOpen(false); }}
+      icon={Archive}
       title="Contas arquivadas"
       footer={<ModalBtnGhost disabled={updatingArchiveId !== null} onClick={() => setArchivedOpen(false)}>Fechar</ModalBtnGhost>}
     >
@@ -217,6 +220,7 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
     <ModalBase
       open={mode === "account"}
       onClose={() => { if (!saving) setMode(""); }}
+      icon={WalletCards}
       title={editingId ? "Editar conta" : "Adicionar conta"}
       subtitle="Informe os dados da conta financeira."
       footer={<><ModalBtnGhost disabled={saving} onClick={() => setMode("")}>Cancelar</ModalBtnGhost><ModalBtnPrimary disabled={saving || !name.trim()} onClick={() => void saveAccount()}>{saving ? "Salvando..." : "Salvar"}</ModalBtnPrimary></>}
@@ -231,6 +235,7 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
     <ModalBase
       open={mode === "delete"}
       onClose={() => { if (!saving) setMode(""); }}
+      icon={Trash2}
       title="Excluir conta"
       subtitle="Essa ação é permanente."
       footer={<><ModalBtnGhost disabled={saving} onClick={() => setMode("")}>Cancelar</ModalBtnGhost><ModalBtnPrimary variant="red" disabled={saving} onClick={() => void removeAccount()}>{saving ? "Excluindo..." : "Excluir conta"}</ModalBtnPrimary></>}
@@ -241,6 +246,7 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
     <ModalBase
       open={mode === "transfer"}
       onClose={() => { if (!saving) setMode(""); }}
+      icon={ArrowLeftRight}
       title="Transferir entre contas"
       subtitle="Escolha as contas e informe o valor da transferência."
       size="max-w-2xl"
@@ -252,7 +258,7 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
         <ModalField label="Valor da transferência">
           <div className="relative">
             <span className="pointer-events-none absolute inset-y-0 left-3.5 flex items-center text-sm font-semibold text-slate-400">R$</span>
-            <input autoFocus className={`${modalInputClass} pl-11 text-base font-semibold`} type="text" inputMode="decimal" maxLength={24} placeholder="0,00" value={amount} onChange={(event) => setAmount(formatCurrencyInput(event.target.value))} />
+            <input autoFocus className={`${modalInputClass} [--control-padding-left:2.75rem]`} type="text" inputMode="decimal" maxLength={24} placeholder="0,00" value={amount} onChange={(event) => setAmount(formatCurrencyInput(event.target.value))} />
           </div>
         </ModalField>
         <ModalField label="Data">
@@ -439,12 +445,12 @@ export function FinancialStatementPanel({ compact = false }: { compact?: boolean
   return <section className="rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold text-slate-900">Movimentações</h2><button type="button" className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" onClick={openExport}>Exportar PDF</button></div>
     <div className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-      <label className="text-xs font-semibold text-slate-600">Data inicial<input aria-label="Data inicial" type="date" className={`${modalInputClass} mt-1`} max={endDate || undefined} value={startDate} onChange={(e) => { setStartDate(e.target.value); if (endDate && e.target.value > endDate) setEndDate(e.target.value); resetPage(); }} /></label>
-      <label className="text-xs font-semibold text-slate-600">Data final<input aria-label="Data final" type="date" className={`${modalInputClass} mt-1`} min={startDate || undefined} value={endDate} onChange={(e) => { setEndDate(e.target.value); if (startDate && e.target.value < startDate) setStartDate(e.target.value); resetPage(); }} /></label>
-      <label className="text-xs font-semibold text-slate-600">Conta<select aria-label="Filtrar extrato por conta" className={`${modalInputClass} mt-1`} value={filter ?? ""} onChange={(e) => { setFilter(Number(e.target.value) || null); resetPage(); }}><option value="">Todas as contas</option>{accounts.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
-      <label className="text-xs font-semibold text-slate-600">Tipo<select className={`${modalInputClass} mt-1`} value={type} onChange={(e) => { setType(e.target.value); resetPage(); }}><option value="">Entradas e saídas</option><option value="income">Entradas</option><option value="expense">Saídas</option></select></label>
-      <label className="text-xs font-semibold text-slate-600">Categoria<input className={`${modalInputClass} mt-1`} placeholder="Buscar categoria" value={category} onChange={(e) => { setCategory(e.target.value); resetPage(); }} /></label>
-      <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); setSearch(searchInput.trim()); resetPage(); }}><label className="min-w-0 flex-1 text-xs font-semibold text-slate-600">Buscar<input className={`${modalInputClass} mt-1`} placeholder="Descrição, cliente ou empréstimo" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} /></label><button type="submit" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Buscar</button></form>
+      <label className="text-xs font-semibold text-slate-600">Data inicial<input aria-label="Data inicial" type="date" className={`${statementFilterClass} mt-1`} max={endDate || undefined} value={startDate} onChange={(e) => { setStartDate(e.target.value); if (endDate && e.target.value > endDate) setEndDate(e.target.value); resetPage(); }} /></label>
+      <label className="text-xs font-semibold text-slate-600">Data final<input aria-label="Data final" type="date" className={`${statementFilterClass} mt-1`} min={startDate || undefined} value={endDate} onChange={(e) => { setEndDate(e.target.value); if (startDate && e.target.value < startDate) setStartDate(e.target.value); resetPage(); }} /></label>
+      <label className="text-xs font-semibold text-slate-600">Conta<select aria-label="Filtrar extrato por conta" className={`${statementFilterClass} mt-1`} value={filter ?? ""} onChange={(e) => { setFilter(Number(e.target.value) || null); resetPage(); }}><option value="">Todas as contas</option>{accounts.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
+      <label className="text-xs font-semibold text-slate-600">Tipo<select className={`${statementFilterClass} mt-1`} value={type} onChange={(e) => { setType(e.target.value); resetPage(); }}><option value="">Entradas e saídas</option><option value="income">Entradas</option><option value="expense">Saídas</option></select></label>
+      <label className="text-xs font-semibold text-slate-600">Categoria<input className={`${statementFilterClass} mt-1`} placeholder="Buscar categoria" value={category} onChange={(e) => { setCategory(e.target.value); resetPage(); }} /></label>
+      <form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); setSearch(searchInput.trim()); resetPage(); }}><label className="min-w-0 flex-1 text-xs font-semibold text-slate-600">Buscar<input className={`${statementFilterClass} mt-1`} placeholder="Descrição, cliente ou empréstimo" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} /></label><button type="submit" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Buscar</button></form>
     </div>
     <button type="button" className="mt-3 text-xs font-semibold text-blue-700 hover:underline" onClick={clearFilters}>Limpar filtros</button>
     <div className="mt-5 grid gap-3 sm:grid-cols-3">{[["Entradas", summary.income, "text-emerald-700"], ["Saídas", summary.expense, "text-rose-700"], ["Saldo do período", summary.income - summary.expense, "text-slate-900"]].map(([label, value, color]) => <div key={String(label)} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-xs text-slate-500">{label}</p><p className={`mt-1 text-lg font-bold ${color}`}>{money(Number(value))}</p></div>)}</div>
@@ -510,6 +516,7 @@ export function FinancialStatementPanel({ compact = false }: { compact?: boolean
     <ModalBase
       open={exportOpen}
       onClose={() => { if (!exporting) setExportOpen(false); }}
+      icon={FileDown}
       title="Exportar extrato em PDF"
       subtitle="Escolha o período e a conta para gerar o extrato."
       footer={<><ModalBtnGhost disabled={exporting} onClick={() => setExportOpen(false)}>Cancelar</ModalBtnGhost><ModalBtnPrimary disabled={exporting || Boolean(exportStartDate && exportEndDate && exportStartDate > exportEndDate)} onClick={() => void downloadPdf()}>{exporting ? "Gerando PDF..." : "Gerar PDF"}</ModalBtnPrimary></>}
