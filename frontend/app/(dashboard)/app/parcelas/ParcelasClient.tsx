@@ -920,7 +920,7 @@ export function ParcelasClient() {
         footer={<><ModalBtnGhost onClick={() => setShowBulkModal(false)} disabled={actionLoading}>Cancelar</ModalBtnGhost>
           <ModalBtnPrimary variant="emerald" onClick={handleBulkPay}
             disabled={actionLoading || selectedRows.length < 1 || selectedRows.length > 30 || !financialAccountId || !bulkExtraValid}>
-            {actionLoading ? "Salvando..." : `Confirmar ${formatCurrency(selectedBalance + (Number.isFinite(bulkExtraValue) ? bulkExtraValue : 0))}`}
+            {actionLoading ? "Salvando..." : "Confirmar"}
           </ModalBtnPrimary></>}
       >
         <div className="space-y-4">

@@ -1318,7 +1318,7 @@ export default function CarteiraDashboardClient() {
           <>
             <ModalBtnGhost disabled={paymentSaving} onClick={closePaymentModal}>Cancelar</ModalBtnGhost>
             <ModalBtnPrimary disabled={paymentSaving || !paymentItem || !isPaymentAmountWithinBalance(paymentAmount, paymentItem.amount) || !interestValid || !financialAccountId} onClick={() => void handleMarkPaid()} variant="emerald">
-              {paymentSaving ? 'Salvando...' : paymentAddInterest && Number.isFinite(interestAmount) ? `Confirmar ${formatCurrency(parseCurrencyInput(paymentAmount) + interestAmount)}` : 'Confirmar recebimento'}
+              {paymentSaving ? "Salvando..." : "Confirmar"}
             </ModalBtnPrimary>
           </>
         )}
