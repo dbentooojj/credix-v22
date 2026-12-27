@@ -6,14 +6,14 @@
 }
 
 .reading-theme {
-  --reading-panel: #e5eaf0;
-  --reading-inset: #d8e0eb;
+  --reading-panel: #dce3eb;
+  --reading-inset: #cfd9e5;
   --reading-line: #afbece;
   --reading-blue: #194da8;
-  --color-text-primary: #17283e;
-  --color-text-secondary: #394e66;
-  --color-text-muted: #394e66;
-  background: #c9d2df;
+  --color-text-primary: #101c2e;
+  --color-text-secondary: #293d55;
+  --color-text-muted: var(--color-text-secondary);
+  background: var(--color-bg);
   color: var(--color-text-primary);
 }
 
@@ -38,6 +38,8 @@
 .reading-theme :is(.text-slate-800, .text-slate-900, .text-slate-950) {
   color: var(--color-text-primary);
 }
+
+.reading-theme .text-slate-700 { color: var(--color-text-secondary); }
 
 .reading-theme :is(.text-blue-700, .text-\[\#4F7EF7\]) { color: var(--reading-blue); }
 .reading-theme :is(.bg-blue-50, .bg-\[\#EEF4FF\]) {
@@ -165,7 +167,7 @@
   outline: 2px solid var(--reading-blue);
   outline-offset: 1px;
 }
-.reading-theme input::placeholder { color: #52637a; }
+.reading-theme input::placeholder { color: var(--color-text-muted); }
 .reading-theme .filter-bar > div > * { min-width: 0; }
 .reading-theme .statement-date {
   color: var(--color-text-primary);

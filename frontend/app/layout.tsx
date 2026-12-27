@@ -1,13 +1,15 @@
 import type { Metadata, Viewport } from "next";
-import { Inter } from "next/font/google";
+import localFont from "next/font/local";
 import type { ReactNode } from "react";
 import { PwaServiceWorkerRegister } from "../components/pwa-service-worker-register";
 import "./globals.css";
 import "./mobile.css";
 import "./reading.css";
 
-const inter = Inter({
-  subsets: ["latin"],
+const atkinsonHyperlegibleNext = localFont({
+  src: "./fonts/atkinson-hyperlegible-next-latin.woff2",
+  weight: "200 800",
+  variable: "--font-atkinson",
   display: "swap",
 });
 
@@ -46,8 +48,8 @@ type RootLayoutProps = {
 
 export default function RootLayout({ children }: RootLayoutProps) {
   return (
-    <html lang="pt-BR">
-      <body className={`${inter.className} bg-[#F0F4FA] text-slate-800 antialiased`}>
+    <html lang="pt-BR" className={atkinsonHyperlegibleNext.variable}>
+      <body className="text-slate-800 antialiased">
         <PwaServiceWorkerRegister />
         {children}
       </body>

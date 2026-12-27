@@ -179,7 +179,7 @@ function formatPercent(value: unknown) {
 
 function chartTicks(family: string) {
   return {
-    color: '#394e66',
+    color: '#293d55',
     font: ({ chart }: ScriptableScaleContext) => ({
       family,
       size: chart.width >= 900 ? 16 : 13,
