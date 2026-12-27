@@ -188,6 +188,28 @@ function chartTicks(family: string) {
   };
 }
 
+function chartTooltip(family: string) {
+  const font = (size: number) => ({
+    family,
+    size: ({ chart }: { chart: Pick<ChartJS, 'width'> }) => chart.width >= 400 ? size : size - 2,
+  });
+
+  return {
+    backgroundColor: '#292524',
+    padding: 12,
+    titleFont: { ...font(18), weight: 'bold' as const },
+    bodyFont: { ...font(16), weight: 500 },
+    titleMarginBottom: 8,
+    bodySpacing: 6,
+    boxPadding: 4,
+  };
+}
+
+function tooltipAmount(width: number, label: string, value: unknown) {
+  const amount = formatCurrency(value);
+  return width < 300 ? [`${label}:`, amount] : `${label}: ${amount}`;
+}
+
 function formatCompactCurrency(value: unknown) {
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
@@ -691,8 +713,9 @@ export default function CarteiraDashboardClient() {
     plugins: {
       legend: { display: false },
       tooltip: {
+        ...chartTooltip(chartFont),
         callbacks: {
-          label: (context) => `Lucro realizado: ${formatCurrency(context.parsed.y)}`,
+          label: (context) => tooltipAmount(context.chart.width, 'Lucro realizado', context.parsed.y),
         },
       },
     },
@@ -722,10 +745,7 @@ export default function CarteiraDashboardClient() {
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: '#292524',
-        padding: 12,
-        titleFont: { family: chartFont },
-        bodyFont: { family: chartFont },
+        ...chartTooltip(chartFont),
         callbacks: {
           label: (context) => `${context.dataset.label}: ${formatCurrency(context.parsed.y)}`,
         },
@@ -757,14 +777,11 @@ export default function CarteiraDashboardClient() {
     plugins: {
       legend: { display: false },
       tooltip: {
-        backgroundColor: '#292524',
-        padding: 12,
-        titleFont: { family: chartFont },
-        bodyFont: { family: chartFont },
+        ...chartTooltip(chartFont),
         callbacks: {
-          label: (context) => `${context.dataset.label}: ${formatCurrency(context.parsed.y)}`,
+          label: (context) => tooltipAmount(context.chart.width, context.dataset.label ?? '', context.parsed.y),
           afterBody: (items) => items.length > 0
-            ? `Resultado acumulado: ${formatCurrency(evolutionPoints[items[0].dataIndex]?.result)}`
+            ? tooltipAmount(items[0].chart.width, 'Resultado acumulado', evolutionPoints[items[0].dataIndex]?.result)
             : '',
         },
       },
