@@ -59,13 +59,6 @@ const accountGridColumnClasses = {
   5: "lg:grid-cols-5",
 } as const;
 
-const statementDateHeaderClasses = [
-  "border-blue-200 bg-blue-50 text-blue-950",
-  "border-violet-200 bg-violet-50 text-violet-950",
-  "border-emerald-200 bg-emerald-50 text-emerald-950",
-  "border-amber-200 bg-amber-50 text-amber-950",
-] as const;
-
 const accountColors = ["#4f46e5", "#2563eb", "#0891b2", "#059669", "#65a30d", "#d97706", "#e11d48", "#9333ea"] as const;
 
 const getAutomaticAccountColor = (usedColors: string[]) => {
@@ -208,8 +201,8 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
       title="Contas arquivadas"
       footer={<ModalBtnGhost disabled={updatingArchiveId !== null} onClick={() => setArchivedOpen(false)}>Fechar</ModalBtnGhost>}
     >
-      <div className="space-y-3">
-        {archivedAccounts.map((row) => <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 p-4">
+      <div className="divide-y divide-slate-300">
+        {archivedAccounts.map((row) => <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: row.color }} /><span className="truncate font-semibold text-slate-800">{row.name}</span></div>
             <p className="mt-1 text-sm font-semibold text-slate-950">{money(row.balance)}</p>
@@ -430,7 +423,7 @@ export function FinancialStatementPanel({ compact = false }: { compact?: boolean
       <h2 className="text-lg font-bold text-slate-900">Últimas movimentações</h2>
       <Link href="/app/extrato" className="text-sm font-semibold text-blue-700 hover:underline">Ver extrato completo →</Link>
     </div>
-    <div className="mt-5 overflow-hidden rounded-2xl border border-slate-200 divide-y divide-slate-100">
+    <div className="mt-5 border-t border-slate-200 divide-y divide-slate-200">
       {movements.map((row) => <div key={row.id} className="statement-row grid gap-1 px-4 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(8rem,0.3fr)_8rem_9rem] sm:items-center sm:gap-4">
         <span className="min-w-0 font-medium text-slate-900 sm:truncate" title={row.displayDescription ?? row.description}>{row.displayDescription ?? row.description}</span>
         <span className="text-xs text-slate-600 sm:text-sm">{accounts.find((account) => account.id === row.financialAccountId)?.name ?? "Conta não encontrada"}</span>
@@ -453,15 +446,14 @@ export function FinancialStatementPanel({ compact = false }: { compact?: boolean
       <label className="text-xs font-semibold text-slate-600">Categoria<input className={`${statementFilterClass} mt-1`} placeholder="Buscar categoria" value={category} onChange={(e) => { setCategory(e.target.value); resetPage(); }} /></label>
     </FilterBar>
     <button type="button" className="mt-3 text-xs font-semibold text-blue-700 hover:underline" onClick={clearFilters}>Limpar filtros</button>
-    <div className="statement-summary mt-5 grid gap-3 sm:grid-cols-3">{[["Entradas", summary.income, "text-emerald-700"], ["Saídas", summary.expense, "text-rose-700"], ["Saldo do período", summary.income - summary.expense, "text-slate-900"]].map(([label, value, color]) => <div key={String(label)} className="rounded-xl border border-slate-200 bg-slate-50 px-4 py-3"><p className="text-xs text-slate-500">{label}</p><p className={`mt-1 text-lg font-bold ${color}`}>{money(Number(value))}</p></div>)}</div>
+    <div className="statement-summary mt-5 grid gap-3 border-y border-slate-200 py-4 sm:grid-cols-3">{[["Entradas", summary.income, "text-emerald-700"], ["Saídas", summary.expense, "text-rose-700"], ["Saldo do período", summary.income - summary.expense, "text-slate-900"]].map(([label, value, color]) => <div key={String(label)} className="min-w-0"><p className="text-xs text-slate-500">{label}</p><p className={`mt-1 text-lg font-bold ${color}`}>{money(Number(value))}</p></div>)}</div>
     <div aria-busy={loadingMovements} className="mt-5 space-y-6">
-      {movementsByDate.map(([movementDate, rows], groupIndex) => {
+      {movementsByDate.map(([movementDate, rows]) => {
         const dailyTotal = rows.reduce((total, row) => total + (row.type === "income" ? row.amount : -row.amount), 0);
-        const dateHeaderClass = statementDateHeaderClasses[groupIndex % statementDateHeaderClasses.length];
 
-        return <div key={movementDate} className="statement-day overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-        <div className={`statement-date flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-3 ${dateHeaderClass}`}>
-          <span className="text-sm font-bold capitalize">{formatMovementDate(movementDate)}</span>
+        return <div key={movementDate} className="statement-day">
+        <div className="statement-date flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-3">
+          <span className="text-sm font-bold">{formatMovementDate(movementDate)}</span>
           <span className="text-xs font-medium text-slate-600">
             {rows.length} {rows.length === 1 ? "movimentação" : "movimentações"}
             <span aria-hidden="true" className="mx-2 text-slate-400">•</span>
@@ -470,14 +462,14 @@ export function FinancialStatementPanel({ compact = false }: { compact?: boolean
             </span>
           </span>
         </div>
-        <div className="hidden grid-cols-[minmax(0,1fr)_minmax(8rem,0.35fr)_6rem_9rem] gap-4 border-b border-slate-200 bg-white px-4 py-2 text-xs font-semibold uppercase tracking-wide text-slate-500 sm:grid">
+        <div className="hidden grid-cols-[minmax(0,1fr)_minmax(8rem,0.35fr)_6rem_9rem] gap-4 border-b border-slate-200 px-4 py-2 text-xs font-semibold text-slate-500 md:grid">
           <span>Descrição</span><span>Conta</span><span>Horário</span><span className="text-right">Valor</span>
         </div>
-        <div className="divide-y divide-slate-100">{rows.map((row) => <div key={row.id} className="statement-row grid grid-cols-[minmax(0,1fr)_auto] gap-1 px-4 py-2.5 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(8rem,0.35fr)_6rem_9rem] sm:items-center sm:gap-4">
+        <div className="divide-y divide-slate-100">{rows.map((row) => <div key={row.id} className="statement-row grid grid-cols-[minmax(0,1fr)_auto] gap-1 px-4 py-2.5 text-sm md:grid-cols-[minmax(0,1fr)_minmax(8rem,0.35fr)_6rem_9rem] sm:items-center sm:gap-4">
           <span className="min-w-0 font-medium text-slate-900 sm:truncate" title={row.displayDescription ?? row.description}>{row.displayDescription ?? row.description}</span>
           <span className="text-xs font-medium text-slate-900 sm:text-sm">{accounts.find((account) => account.id === row.financialAccountId)?.name ?? "Conta não encontrada"}</span>
           <span className="text-xs font-medium text-slate-900 sm:text-sm">{formatMovementTime(row.createdAt)}</span>
-          <span className={`col-start-2 row-start-1 justify-self-end whitespace-nowrap font-semibold sm:col-start-4 sm:text-right ${row.type === "income" ? "text-emerald-700" : "text-rose-700"}`}>{row.type === "income" ? "+" : "−"}{money(row.amount)}</span>
+          <span className={`col-start-2 row-start-1 justify-self-end whitespace-nowrap font-semibold md:col-start-4 sm:text-right ${row.type === "income" ? "text-emerald-700" : "text-rose-700"}`}>{row.type === "income" ? "+" : "−"}{money(row.amount)}</span>
         </div>)}</div>
       </div>;
       })}

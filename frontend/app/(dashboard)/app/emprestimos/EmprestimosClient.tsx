@@ -27,6 +27,7 @@ import styles from "./LoanFormModal.module.css";
 import { ModalBalance, ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass, modalLabelClass } from "../../../components/ModalBase";
 import { FilterBar } from "../../../components/FilterBar";
 import { MobileDataCard, MobileDataCardActions, MobileDataCardRow } from "../../../components/MobileDataCard";
+import { StatusText } from "../../../components/StatusText";
 import { PageHeader } from "../../../components/PageHeader";
 import { useToast } from "../../../components/ToastProvider";
 import { FinancialAccountSelect, useFinancialAccounts } from "../../../components/FinancialAccountSelect";
@@ -216,28 +217,6 @@ function splitAmountIntoParts(total: unknown, parts: number) {
   });
 }
 
-function getStatusBadge(status: string) {
-  const normalized = String(status || "").trim().toLowerCase();
-  switch (normalized) {
-    case "ativo":
-    case "active":
-      return "bg-emerald-100 text-emerald-800 border-emerald-300";
-    case "atrasado":
-    case "late":
-    case "overdue":
-      return "bg-red-100 text-red-800 border-red-300";
-    case "perdido":
-      return "bg-slate-200 text-slate-800 border-slate-400";
-    case "inativo":
-    case "inactive":
-    case "quitado":
-    case "paid":
-      return "bg-slate-200 text-slate-800 border-slate-300";
-    default:
-      return "bg-slate-200 text-slate-800 border-slate-300";
-  }
-}
-
 function translateStatus(status: string) {
   const normalized = String(status || "").trim().toLowerCase();
   if (normalized === "ativo" || normalized === "active") return "Ativo";
@@ -273,22 +252,6 @@ function isInstallmentOverdue(installment: Installment) {
     && translateInstallmentStatus(String(installment.status || "")) !== "Perdida"
     && (translateInstallmentStatus(String(installment.status || "")) === "Atrasado"
       || getDateOnlyRelationToToday(installment.due_date ?? installment.dueDate) === "past");
-}
-
-function getInstallmentStatusBadgeClass(installment: Installment) {
-  if (isInstallmentPaid(installment)) {
-    return "bg-emerald-100 text-emerald-700 border-emerald-200";
-  }
-
-  if (translateInstallmentStatus(String(installment.status || "")) === "Perdida") {
-    return "bg-slate-200 text-slate-700 border-slate-300";
-  }
-
-  if (isInstallmentOverdue(installment)) {
-    return "bg-rose-100 text-rose-700 border-rose-200";
-  }
-
-  return "bg-amber-100 text-amber-700 border-amber-200";
 }
 
 function formatDatePtBr(value: unknown) {
@@ -344,14 +307,6 @@ function describePaymentFrequency(value: unknown) {
   if (frequency === "weekly") return "a cada 7 dias";
   if (frequency === "biweekly") return "a cada 15 dias";
   return "a cada mês";
-}
-
-function getSimulationStatusBadge(status: string) {
-  const normalized = String(status || "").trim().toUpperCase();
-  if (normalized === "SIMULATED") return "bg-sky-100 text-sky-800 border-sky-300";
-  if (normalized === "CONVERTED") return "bg-emerald-100 text-emerald-800 border-emerald-300";
-  if (normalized === "DISCARDED") return "bg-rose-100 text-rose-800 border-rose-300";
-  return "bg-slate-200 text-slate-800 border-slate-300";
 }
 
 function getSimulationStatusLabel(simulation: LoanSimulation) {
@@ -1328,7 +1283,6 @@ export function EmprestimosClient() {
         dueDate: formatDatePtBr(item.due_date ?? item.dueDate),
         paymentDate: formatDatePtBr(item.payment_date ?? item.paymentDate),
         statusLabel,
-        badgeClass: getInstallmentStatusBadgeClass(item),
       };
     });
     return {
@@ -1336,7 +1290,6 @@ export function EmprestimosClient() {
       debtorName: selectedLoan.debtor?.name || `Cliente #${selectedLoan.debtor_id}`,
       debtorDocument: formatDocument(selectedLoan.debtor?.document || selectedLoan.debtor?.cpf || selectedLoan.debtor?.cnpj),
       status: selectedLoan.uiStatus,
-      statusBadgeClass: getStatusBadge(selectedLoan.uiStatus),
       principal: selectedLoan.principal,
       total: selectedLoan.total,
       totalInterest,
@@ -1521,7 +1474,7 @@ export function EmprestimosClient() {
         </div>
       </FilterBar>
 
-      <div className="hidden overflow-x-auto rounded-xl border border-slate-800 md:block">
+      <div className="hidden overflow-x-auto border-y border-slate-800 md:block">
         <table className="w-full text-left text-sm text-slate-300">
           <thead className="bg-slate-900/80 text-xs font-semibold uppercase tracking-wider text-slate-400">
             <tr>
@@ -1577,9 +1530,7 @@ export function EmprestimosClient() {
                       {formatDatePtBr(simulation.expiresAt)}
                     </td>
                     <td className="px-4 py-4">
-                      <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getSimulationStatusBadge(String(simulation.status || ""))}`}>
-                        {getSimulationStatusLabel(simulation)}
-                      </span>
+                      <StatusText label={getSimulationStatusLabel(simulation)} code={simulation.status} />
                       {simulation.loanId ? (
                         <div className="mt-1 text-xs text-slate-500">Empréstimo #{simulation.loanId}</div>
                       ) : null}
@@ -1658,9 +1609,7 @@ export function EmprestimosClient() {
                 title={simulation.clientName || simulation.client?.name || `Cliente #${simulation.clientId}`}
                 subtitle={`Simulação #${simulationId.slice(0, 8)}`}
                 badge={(
-                  <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getSimulationStatusBadge(String(simulation.status || ""))}`}>
-                    {getSimulationStatusLabel(simulation)}
-                  </span>
+                  <StatusText label={getSimulationStatusLabel(simulation)} code={simulation.status} />
                 )}
                 actions={(
                   <MobileDataCardActions
@@ -1728,7 +1677,7 @@ export function EmprestimosClient() {
   );
 
   return (
-    <div className="mobile-page w-full max-w-[1600px] mx-auto pb-24 lg:pb-8">
+    <div className="mobile-page w-full max-w-[90rem] mx-auto pb-24 lg:pb-8">
       <PageHeader
         title="Empréstimos"
         actions={(
@@ -1746,29 +1695,29 @@ export function EmprestimosClient() {
       {error && <div role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{error} <button type="button" className="ml-2 underline" onClick={() => void fetchData()}>Recarregar dados</button></div>}
 
       {/* KPIs */}
-      <div className="mobile-metrics mb-6 grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="mobile-metrics mb-6 grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-4">
         <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
           <div className="absolute inset-x-0 top-0 h-0.5 bg-[#4F7EF7]" />
           <Hash className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-[0.68rem] sm:text-[13px] font-semibold uppercase tracking-wider text-slate-400">Empréstimos</p>
+          <p className="text-xs font-semibold text-slate-400">Empréstimos</p>
           <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-slate-100">{loading ? "..." : totalCount}</p>
         </div>
         <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
           <div className="absolute inset-x-0 top-0 h-0.5 bg-emerald-500" />
           <Banknote className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-[0.68rem] sm:text-[13px] font-semibold uppercase tracking-wider text-slate-400">Principal total</p>
+          <p className="text-xs font-semibold text-slate-400">Principal total</p>
           <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-emerald-400">{loading ? "..." : formatCurrency(totalPrincipal)}</p>
         </div>
         <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
           <div className="absolute inset-x-0 top-0 h-0.5 bg-violet-500" />
           <BarChart3 className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-[0.68rem] sm:text-[13px] font-semibold uppercase tracking-wider text-slate-400">Total contratado</p>
+          <p className="text-xs font-semibold text-slate-400">Total contratado</p>
           <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-slate-100">{loading ? "..." : formatCurrency(totalContracted)}</p>
         </div>
         <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
           <div className="absolute inset-x-0 top-0 h-0.5 bg-sky-500" />
           <CheckCircle2 className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-[0.68rem] sm:text-[13px] font-semibold uppercase tracking-wider text-slate-400">Ativos</p>
+          <p className="text-xs font-semibold text-slate-400">Ativos</p>
           <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-sky-400">{loading ? "..." : activeCount}</p>
         </div>
       </div>
@@ -1812,7 +1761,7 @@ export function EmprestimosClient() {
           </div>
         </div>
 
-        <div className="hidden overflow-x-auto rounded-xl border border-slate-800 md:block">
+        <div className="hidden overflow-x-auto border-y border-slate-800 md:block">
           <table className="w-full text-left text-sm text-slate-300">
             <thead className="bg-slate-900/80 text-xs font-semibold uppercase tracking-wider text-slate-400">
               <tr>
@@ -1868,9 +1817,7 @@ export function EmprestimosClient() {
                         {formatDatePtBr(simulation.expiresAt)}
                       </td>
                       <td className="px-4 py-4">
-                        <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getSimulationStatusBadge(String(simulation.status || ""))}`}>
-                          {getSimulationStatusLabel(simulation)}
-                        </span>
+                        <StatusText label={getSimulationStatusLabel(simulation)} code={simulation.status} />
                         {simulation.loanId ? (
                           <div className="mt-1 text-xs text-slate-500">Empréstimo #{simulation.loanId}</div>
                         ) : null}
@@ -1949,9 +1896,7 @@ export function EmprestimosClient() {
                   title={simulation.clientName || simulation.client?.name || `Cliente #${simulation.clientId}`}
                   subtitle={`Simulação #${simulationId.slice(0, 8)}`}
                   badge={(
-                    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getSimulationStatusBadge(String(simulation.status || ""))}`}>
-                      {getSimulationStatusLabel(simulation)}
-                    </span>
+                    <StatusText label={getSimulationStatusLabel(simulation)} code={simulation.status} />
                   )}
                   actions={(
                     <MobileDataCardActions
@@ -2049,7 +1994,7 @@ export function EmprestimosClient() {
           <div className="md:col-span-4"></div>
         </FilterBar>
 
-        <div className="hidden overflow-x-auto rounded-xl border border-slate-800 md:block">
+        <div className="hidden overflow-x-auto border-y border-slate-800 md:block">
           <table className="w-full text-left text-sm text-slate-300">
             <thead className="bg-slate-900/80 text-xs font-semibold uppercase tracking-wider text-slate-400">
               <tr>
@@ -2103,9 +2048,7 @@ export function EmprestimosClient() {
                       {loan.createdAt ? new Intl.DateTimeFormat("pt-BR").format(loan.createdAt) : "-"}
                     </td>
                     <td className="px-4 py-4">
-                      <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadge(loan.uiStatus)}`}>
-                        {loan.uiStatus}
-                      </span>
+                      <StatusText label={loan.uiStatus} />
                     </td>
                     <td className="px-4 py-4">
                       <div className="flex items-center justify-end gap-2">
@@ -2160,9 +2103,7 @@ export function EmprestimosClient() {
                   title={loan.debtor?.name || "Cliente excluido"}
                   subtitle={<><span>#{loan.id} · {loan.createdAt ? new Intl.DateTimeFormat("pt-BR").format(loan.createdAt) : "-"}</span>{subtitle && <span className="block">{subtitle}</span>}</>}
                   badge={(
-                    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadge(loan.uiStatus)}`}>
-                      {loan.uiStatus}
-                    </span>
+                    <StatusText label={loan.uiStatus} />
                   )}
                   actions={(
                     <div className="flex items-center justify-end gap-2">
@@ -2274,7 +2215,7 @@ export function EmprestimosClient() {
             <ModalBalance
               label={selectedLoanView.status === "Perdido" ? "Saldo baixado" : "Saldo em aberto"}
               value={formatCurrency(selectedLoanView.status === "Perdido" ? selectedLoanView.writtenOffReceivable : selectedLoanOutstanding)}
-              heading={<span className={`inline-block rounded-full border px-2.5 py-0.5 text-xs font-semibold ${selectedLoanView.statusBadgeClass}`}>{selectedLoanView.status}</span>}
+              heading={<StatusText label={selectedLoanView.status} />}
             />
             <p className="mt-2 text-sm text-[#46546a]">{formatCurrency(selectedLoanView.principal)} emprestados · {formatCurrency(selectedLoanView.total)} no contrato</p>
           </section>
@@ -2292,7 +2233,7 @@ export function EmprestimosClient() {
             selectedLoanView.installments.length === 0 ? (
               <p className="py-6 text-sm text-[#526079]">Nenhuma parcela cadastrada.</p>
             ) : (
-              <table className="w-full text-left text-xs sm:text-sm">
+              <table className="loan-schedule w-full text-left text-xs sm:text-sm">
                 <caption className="sr-only">Cronograma de parcelas</caption>
                 <thead className="text-xs text-[#526079]"><tr>
                   <th scope="col" className="py-3 pr-2 font-medium">Nº</th>
@@ -2307,7 +2248,7 @@ export function EmprestimosClient() {
                       <td className="py-3 tabular-nums">{item.dueDate}
                         {item.statusLabel === "Pago" && item.paymentDate !== "-" && <small className="block text-[#526079]">Paga em {item.paymentDate}</small>}
                       </td>
-                      <td className="px-1"><span className={`inline-block rounded-full border px-2 py-0.5 text-xs font-medium ${item.badgeClass}`}>{item.statusLabel === "Pendente" ? "A vencer" : item.statusLabel}</span></td>
+                      <td className="px-1"><StatusText label={item.statusLabel === "Pendente" ? "A vencer" : item.statusLabel} /></td>
                       <td className="text-right font-semibold tabular-nums">{formatCurrency(item.amount)}
                         {item.outstandingAmount > 0 && item.outstandingAmount < item.amount && <small className="block font-normal text-[#526079]">Em aberto {formatCurrency(item.outstandingAmount)}</small>}
                       </td>
@@ -2711,9 +2652,7 @@ export function EmprestimosClient() {
                 <p className={styles.previewHint}>
                   Parcelas pendentes somadas {loanModalMode === "simulation" ? "à nova simulação" : "ao novo empréstimo"} por data.
                 </p>
-              ) : (
-                <p className={styles.previewHint}>Você pode ajustar o vencimento de cada parcela diretamente na prévia.</p>
-              )}
+              ) : null}
             </fieldset>
           </div>
       </ModalBase>

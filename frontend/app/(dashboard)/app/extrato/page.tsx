@@ -8,7 +8,7 @@ export const metadata: Metadata = {
 };
 
 export default function ExtratoPage() {
-  return <div className="mx-auto w-full max-w-[1440px] space-y-5 pb-24 lg:pb-8">
+  return <div className="mx-auto w-full max-w-[90rem] space-y-5 pb-24 lg:pb-8">
     <PageHeader title="Extrato" />
     <FinancialStatementPanel />
   </div>;

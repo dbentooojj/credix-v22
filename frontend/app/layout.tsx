@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { PwaServiceWorkerRegister } from "../components/pwa-service-worker-register";
 import "./globals.css";
 import "./mobile.css";
+import "./reading.css";
 
 const inter = Inter({
   subsets: ["latin"],

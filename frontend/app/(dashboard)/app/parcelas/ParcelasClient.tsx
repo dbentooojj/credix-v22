@@ -17,6 +17,7 @@ import {
 import { ModalBalance, ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass } from "../../../components/ModalBase";
 import { FilterBar } from "../../../components/FilterBar";
 import { MobileDataCard, MobileDataCardRow } from "../../../components/MobileDataCard";
+import { StatusText } from "../../../components/StatusText";
 import { PageHeader } from "../../../components/PageHeader";
 import { useToast } from "../../../components/ToastProvider";
 import { FinancialAccountSelect, findCashAccountId, useFinancialAccounts } from "../../../components/FinancialAccountSelect";
@@ -91,16 +92,6 @@ function isPaymentAmountWithinBalance(value: string, balance: unknown) {
 function formatDate(date: Date | null) {
   if (!date) return "-";
   return new Intl.DateTimeFormat("pt-BR").format(date);
-}
-
-function getStatusBadge(status: string) {
-  const s = String(status || "").toLowerCase();
-  if (s === "pago" || s === "paid") return "bg-emerald-500/20 text-emerald-400 border-emerald-500/40";
-  if (s === "parcial") return "bg-blue-500/20 text-blue-300 border-blue-500/40";
-  if (s === "pendente" || s === "pending") return "bg-amber-500/20 text-amber-400 border-amber-500/40";
-  if (s === "atrasado" || s === "overdue" || s === "late") return "bg-red-500/20 text-red-400 border-red-500/40";
-  if (s === "perdida" || s === "perdido") return "bg-slate-500/20 text-slate-300 border-slate-500/40";
-  return "bg-slate-500/20 text-slate-400 border-slate-500/40";
 }
 
 function translateStatus(status: string) {
@@ -568,7 +559,7 @@ export function ParcelasClient() {
   }
 
   return (
-    <div className="mobile-page w-full max-w-[1600px] mx-auto pb-24 lg:pb-8">
+    <div className="mobile-page w-full max-w-[90rem] mx-auto pb-24 lg:pb-8">
       <PageHeader title="Parcelas" />
       {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{loadError} <button type="button" className="ml-2 underline" onClick={() => void fetchData()}>Tentar novamente</button></div>}
 
@@ -578,7 +569,7 @@ export function ParcelasClient() {
         <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
           <div className="absolute inset-x-0 top-0 h-0.5 bg-emerald-500" />
           <div className="flex items-start justify-between">
-            <p className="text-[0.68rem] sm:text-[13px] font-semibold uppercase tracking-wider text-slate-400">Recebido no mês</p>
+            <p className="text-xs font-semibold text-slate-400">Recebido no mês</p>
             <CheckCircle2 className="h-5 w-5 text-emerald-500" />
           </div>
           <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-emerald-400">{loading ? "..." : formatCurrency(kpis.receivedValue)}</p>
@@ -591,7 +582,7 @@ export function ParcelasClient() {
         <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
           <div className="absolute inset-x-0 top-0 h-0.5 bg-amber-500" />
           <div className="flex items-start justify-between">
-            <p className="text-[0.68rem] sm:text-[13px] font-semibold uppercase tracking-wider text-slate-400">Total pendente</p>
+            <p className="text-xs font-semibold text-slate-400">Total pendente</p>
             <Clock className="h-5 w-5 text-amber-500" />
           </div>
           <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-amber-400">{loading ? "..." : formatCurrency(kpis.pendingValue)}</p>
@@ -604,7 +595,7 @@ export function ParcelasClient() {
         <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
           <div className="absolute inset-x-0 top-0 h-0.5 bg-red-500" />
           <div className="flex items-start justify-between">
-            <p className="text-[0.68rem] sm:text-[13px] font-semibold uppercase tracking-wider text-slate-400">Total atrasado</p>
+            <p className="text-xs font-semibold text-slate-400">Total atrasado</p>
             <AlertTriangle className="h-5 w-5 text-red-500" />
           </div>
           <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-red-400">{loading ? "..." : formatCurrency(kpis.overdueValue)}</p>
@@ -617,11 +608,11 @@ export function ParcelasClient() {
 
       {/* Filtros */}
       <div className="mobile-list-section mb-6 rounded-2xl border border-slate-800/60 bg-slate-950/80 p-3 sm:p-5 lg:p-6 shadow-xl backdrop-blur-sm">
-        <FilterBar className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-12 mb-5" active={[statusFilter !== "Todos" && statusFilter, clientFilter !== "all" && "Cliente selecionado", dueDateFilter, periodFilter !== "all" && "Período selecionado"]} search={<>
-          <div className="md:col-span-2 xl:col-span-3">
+        <FilterBar className="installment-filters grid grid-cols-1 gap-4 md:grid-cols-3 mb-5" active={[statusFilter !== "Todos" && statusFilter, clientFilter !== "all" && "Cliente selecionado", dueDateFilter, periodFilter !== "all" && "Período selecionado"]} search={<>
+          <div className="min-w-0">
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Buscar</label>
             <div className="relative">
-              <Search className="absolute left-3 top-2.5 h-4 w-4 text-slate-500" />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-slate-500" />
               <input
                 type="text"
                 className="w-full rounded-xl border border-slate-700 bg-slate-900 pl-10 pr-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
@@ -631,7 +622,7 @@ export function ParcelasClient() {
               />
             </div>
           </div> </>}>
-          <div className="xl:col-span-2">
+          <div className="min-w-0">
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Status</label>
             <select
               className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none"
@@ -646,7 +637,7 @@ export function ParcelasClient() {
               <option value="Perdida">Perdida</option>
             </select>
           </div>
-          <div className="xl:col-span-2">
+          <div className="min-w-0">
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Cliente</label>
             <select
               className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none"
@@ -659,13 +650,13 @@ export function ParcelasClient() {
               ))}
             </select>
           </div>
-          <div className="xl:col-span-2">
+          <div className="min-w-0">
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Vencimento</label>
             <input type="date" value={dueDateFilter}
               onChange={(event) => { setDueDateFilter(event.target.value); setSelectedIds([]); setPage(1); }}
               className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none" />
           </div>
-          <div className="xl:col-span-2">
+          <div className="min-w-0">
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Período</label>
             <select
               className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none"
@@ -679,7 +670,7 @@ export function ParcelasClient() {
               <option value="last30">Últimos 30 dias</option>
             </select>
           </div>
-          <div className="xl:col-span-1 flex items-end">
+          <div className="flex items-end">
             <button
               onClick={clearFilters}
               className="inline-flex h-[42px] w-full items-center justify-center whitespace-nowrap rounded-xl border border-slate-700 bg-slate-800 px-3 py-2 text-sm font-semibold text-slate-300 transition-colors hover:bg-slate-700"
@@ -699,8 +690,8 @@ export function ParcelasClient() {
         )}
 
         {/* Tabela */}
-        <div className="hidden overflow-x-auto rounded-xl border border-slate-800 md:block">
-          <table className="w-full text-left text-sm text-slate-300" style={{ minWidth: showSelectionColumn ? 1280 : 1180 }}>
+        <div className="hidden overflow-x-auto border-y border-slate-800 md:block">
+          <table className="installment-table w-full text-left text-sm text-slate-300">
             <thead className="bg-slate-900/80 text-xs font-semibold uppercase tracking-wider text-slate-400">
               <tr>
                 {showSelectionColumn && (
@@ -782,13 +773,9 @@ export function ParcelasClient() {
                     <td className="px-4 py-4 text-right font-bold text-amber-300">{formatCurrency(inst.outstandingAmount)}</td>
                     <td className="px-4 py-4">
                       <div className="flex flex-wrap gap-1.5">
-                        <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadge(inst.uiStatus)}`}>
-                          {inst.uiStatus}
-                        </span>
+                        <StatusText label={inst.uiStatus} />
                         {inst.isPartiallyPaid && (
-                          <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadge("Parcial")}`}>
-                            Parcial
-                          </span>
+                          <StatusText label="Parcial" />
                         )}
                       </div>
                     </td>
@@ -839,10 +826,8 @@ export function ParcelasClient() {
                   subtitle={`Empréstimo #${inst.loan_id} • Parcela ${inst.installmentNumber}/${totalLoanInstallments}`}
                   badge={(
                     <div className="flex flex-wrap justify-end gap-1.5">
-                      <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadge(inst.uiStatus)}`}>
-                        {inst.uiStatus}
-                      </span>
-                      {inst.isPartiallyPaid && <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadge("Parcial")}`}>Parcial</span>}
+                      <StatusText label={inst.uiStatus} />
+                      {inst.isPartiallyPaid && <StatusText label="Parcial" />}
                     </div>
                   )}
                   actions={(
@@ -961,7 +946,7 @@ export function ParcelasClient() {
             </ModalField>
           </>}
           <FinancialAccountSelect accounts={financialAccounts} value={financialAccountId} onChange={setFinancialAccountId} label="Conta de destino" />
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid gap-3 min-[421px]:grid-cols-2">
             <ModalField label="Data do pagamento"><input className={modalInputClass} type="date" max={businessDate} value={payDate} onChange={(event) => setPayDate(event.target.value)} /></ModalField>
             <ModalField label="Forma de pagamento"><select className={modalInputClass} value={payMethod} onChange={(event) => {
               const method = event.target.value;
@@ -978,9 +963,9 @@ export function ParcelasClient() {
       <ModalBase icon={DollarSign} open={showPayModal} onClose={() => setShowPayModal(false)} title="Registrar pagamento" subtitle={selectedInst ? `Parcela #${selectedInst.installmentNumber} - ${selectedInst.debtor?.name || "Cliente"}` : ""}
         footer={<><ModalBtnGhost onClick={() => setShowPayModal(false)} disabled={actionLoading}>Cancelar</ModalBtnGhost><ModalBtnPrimary variant="emerald" onClick={handlePay} disabled={actionLoading || !selectedInst || !isPaymentAmountWithinBalance(payAmount, selectedInst.outstandingAmount)}>{actionLoading ? "Salvando..." : "Confirmar pagamento"}</ModalBtnPrimary></>}
       >
-        <div className="grid grid-cols-2 gap-4">
+        <div className="grid gap-4 min-[421px]:grid-cols-2">
           {selectedInst && (
-            <div className="col-span-2">
+            <div className="col-span-full">
               <ModalBalance
                 label="Em aberto"
                 value={formatCurrency(selectedInst.outstandingAmount)}
@@ -991,7 +976,7 @@ export function ParcelasClient() {
               />
             </div>
           )}
-          <div className="col-span-2"><FinancialAccountSelect accounts={financialAccounts} value={financialAccountId} onChange={setFinancialAccountId} label="Conta de destino" /></div>
+          <div className="col-span-full"><FinancialAccountSelect accounts={financialAccounts} value={financialAccountId} onChange={setFinancialAccountId} label="Conta de destino" /></div>
           <ModalField label="Valor recebido (R$)">
             <input
               aria-invalid={Boolean(payAmount) && !isPaymentAmountWithinBalance(payAmount, selectedInst?.outstandingAmount)}
@@ -1004,7 +989,7 @@ export function ParcelasClient() {
               onChange={(event) => setPayAmount(formatCurrencyInput(event.target.value))}
             />
             {payAmount && !isPaymentAmountWithinBalance(payAmount, selectedInst?.outstandingAmount) ? (
-              <span className="mt-1.5 block text-[11px] font-medium normal-case tracking-normal text-red-600">
+              <span className="mt-1.5 block text-xs font-medium normal-case tracking-normal text-red-600">
                 Informe um valor entre R$ 0,01 e {formatCurrency(selectedInst?.outstandingAmount)}.
               </span>
             ) : null}

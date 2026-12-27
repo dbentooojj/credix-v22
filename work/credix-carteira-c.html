@@ -1,0 +1,313 @@
+<div id="cx-preview" lang="pt-BR">
+<style>
+#cx-preview{--ink:light-dark(#152440,#eef3ff);--sub:light-dark(#556681,#afbed8);--paper:light-dark(#fff,#18253c);--back:light-dark(#f4f7fc,#101a2c);--edge:light-dark(#e0e7f1,#30405b);--blue:light-dark(#2259dc,#91b6ff);--brand:#2157db;--green:light-dark(#067956,#50dcb2);--red:light-dark(#b63049,#ff94a5);--amber:light-dark(#a0540b,#ffc065);--tint:color-mix(in srgb,var(--blue) 9%,var(--paper));color:var(--ink);font:13px/1.4 Inter,"Segoe UI",system-ui,sans-serif;letter-spacing:-.015em;container:cx / inline-size;margin:auto;--radius:15px;--gap:14px}
+#cx-preview *{box-sizing:border-box}
+#cx-preview [hidden]{display:none!important}
+#cx-preview :is(h1,h2,h3,p){margin:0;color:inherit;line-height:1.3}
+#cx-preview h1{font-size:25px;letter-spacing:-.045em;font-weight:730}
+#cx-preview h2{font-size:16px;letter-spacing:-.03em;font-weight:680}
+#cx-preview button{display:inline-flex;justify-content:center;align-items:center;gap:7px;text-align:center;color:inherit;background:transparent;border:none;border-radius:9px;padding:8px;font:inherit;font-size:12px;letter-spacing:inherit;font-weight:600;min-height:34px}
+#cx-preview button:hover{background:var(--back);color:var(--blue)}
+#cx-preview .cx-secondary{background:var(--paper);border:1px solid var(--edge);padding:9px 12px}
+#cx-preview .cx-primary{background:var(--brand);color:white;padding:10px 14px}
+#cx-preview .cx-primary:hover{filter:brightness(1.1)}
+#cx-preview svg:not(.cx-wave){width:17px;height:17px;flex-shrink:0}
+#cx-preview .cx-flex{display:flex;align-items:center;gap:8px}
+#cx-preview .cx-between{justify-content:space-between}
+#cx-preview .cx-shell{display:flex;position:relative;overflow:clip;border-radius:17px;border:1px solid var(--edge);background:var(--back)}
+#cx-preview .cx-aside{background:var(--paper);border-right:1px solid var(--edge);flex:0 0 158px;padding:23px 10px 15px;display:flex;flex-direction:column;gap:4px}
+#cx-preview .cx-logo{font-size:24px;line-height:1;font-weight:760;letter-spacing:-1.2px;padding:0 10px}
+#cx-preview .cx-logo span{color:var(--blue)}
+#cx-preview .cx-aside small{margin:25px 10px 5px;font-size:10px;text-transform:uppercase;font-weight:650;letter-spacing:.09em;color:var(--sub)}
+#cx-preview .cx-aside button{justify-content:flex-start;gap:10px;padding:11px 10px;color:var(--sub)}
+#cx-preview .cx-aside .cx-on,#cx-preview .cx-soft{color:var(--blue);background:var(--tint)}
+#cx-preview .cx-profile{margin-top:auto;border-top:1px solid var(--edge);padding:15px 3px 0;font-size:12px;font-weight:600}
+#cx-preview .cx-avatar{width:31px;height:31px;display:grid;place-items:center;border-radius:50%;background:var(--tint);color:var(--blue);font-size:11px;font-weight:650;flex-shrink:0}
+#cx-preview .cx-main{min-width:0;flex:1;padding:21px;display:flex;flex-direction:column;gap:var(--gap)}
+#cx-preview .cx-heading{margin-bottom:4px}
+#cx-preview .cx-caption{color:var(--sub);font-size:12px;margin-top:3px}
+#cx-preview .cx-metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:11px}
+#cx-preview .cx-box{background:var(--paper);border:1px solid var(--edge);border-radius:var(--radius);box-shadow:0 2px 4px #18397704;padding:16px;min-width:0}
+#cx-preview .cx-metric{position:relative;overflow:hidden;padding:15px 13px}
+#cx-preview .cx-metric .cx-flex{font-weight:550;color:var(--sub);font-size:12px;gap:6px}
+#cx-preview .cx-metric strong{display:block;font-size:clamp(18px,2.16cqi,26px);letter-spacing:-.046em;margin:10px 0 3px;white-space:nowrap;font-weight:710}
+#cx-preview .cx-number{font-variant-numeric:tabular-nums;white-space:nowrap}
+#cx-preview .cx-metric small{font-size:11px;color:var(--sub)}
+#cx-preview .cx-metric:first-child{background:linear-gradient(120deg,#164aca,#306af2);border-color:transparent;color:white;isolation:isolate}
+#cx-preview .cx-metric:first-child :is(.cx-flex,small){color:#eef5ff}
+#cx-preview .cx-wave{position:absolute;bottom:-2px;right:-2px;width:63%;height:80%;z-index:-1}
+#cx-preview .cx-good{color:var(--green)}
+#cx-preview .cx-columns{display:grid;grid-template-columns:1.94fr 1fr;gap:var(--gap);align-items:start}
+#cx-preview .cx-stack{display:grid;gap:var(--gap);min-width:0}
+#cx-preview .cx-tag{font-size:10.5px;color:var(--sub);font-weight:500;letter-spacing:0}
+#cx-preview .cx-agenda{padding:0;overflow:hidden}
+#cx-preview .cx-agenda>div:first-child{padding:17px 16px 13px}
+#cx-preview .cx-periods{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;margin:0 12px}
+#cx-preview .cx-periods button{flex-direction:column;gap:5px;align-items:flex-start;border-radius:9px 9px 0 0;padding:10px 9px 11px;position:relative;color:var(--ink);font-size:14px;letter-spacing:-.03em}
+#cx-preview .cx-periods button[aria-pressed=true]{background:color-mix(in srgb,var(--tone) 6%,var(--paper));box-shadow:inset 0 -2px var(--tone)}
+#cx-preview .cx-periods .cx-flex{color:var(--tone);font-size:11.5px;gap:5px;font-weight:600;letter-spacing:-.01em}
+#cx-preview .cx-periods b{font-size:10px;padding:1px 5px;border-radius:5px;background:color-mix(in srgb,var(--tone) 10%,var(--paper))}
+#cx-preview .cx-item{display:grid;grid-template-columns:1fr auto auto;gap:14px;align-items:center;padding:14px 16px;border-top:1px solid var(--edge);font-size:12px}
+#cx-preview .cx-item small{display:block;font-size:11px;margin-top:3px;color:var(--tone,var(--sub))}
+#cx-preview .cx-item b,#cx-preview .cx-account b{font-weight:625}
+#cx-preview .cx-go{color:var(--blue);font-weight:625}
+#cx-preview .cx-foot{display:flex;justify-content:center;border-top:1px solid var(--edge);padding:4px}
+#cx-preview .cx-account{font-size:12px;margin-top:14px}
+#cx-preview .cx-dot{width:9px;height:9px;border-radius:50%;background:#5085fa}
+#cx-preview .cx-actions{margin-top:13px;padding-top:10px;border-top:1px solid var(--edge);flex-wrap:wrap;gap:0}
+#cx-preview .cx-actions button{padding:4px 0;font-size:11.5px}
+#cx-preview .cx-chart{margin-top:16px;display:flex;gap:10px}
+#cx-preview .cx-month{flex:1;display:flex;flex-direction:column;justify-content:end;align-items:center;gap:4px;font-size:10.5px;color:var(--sub)}
+#cx-preview .cx-month i{background:color-mix(in srgb,var(--blue) 24%,var(--paper));width:100%;max-width:28px;border-radius:4px 4px 1px 1px}
+#cx-preview .cx-month:last-child i{background:var(--brand)}
+#cx-preview details summary{display:flex;align-items:center;justify-content:space-between;font-size:13px;font-weight:620;list-style:none}
+#cx-preview details[open] summary svg{transform:rotate(180deg)}
+#cx-preview .cx-statrow{border-top:1px solid var(--edge);margin-top:10px;padding-top:10px;font-size:12px;flex-wrap:wrap}
+#cx-preview .cx-bottom{display:none}
+#cx-preview .cx-scrim{position:absolute;inset:0;z-index:4;background:#0718375c;padding:14px;display:flex;justify-content:center;align-items:start}
+#cx-preview .cx-dialog{margin-top:64px;width:min(100%,385px);padding:20px;box-shadow:0 16px 50px #07183733}
+#cx-preview .cx-dialog p{color:var(--sub);margin:12px 0;line-height:1.55}
+#cx-preview .cx-dialog .cx-secondary{margin:4px 4px 4px 0}
+#cx-preview .cx-dialog .cx-tag{margin-top:15px;display:block}
+@container cx (max-width:940px){
+#cx-preview .cx-aside{flex-basis:60px;align-items:center;padding:20px 8px}
+#cx-preview .cx-aside :is(small,button span,.cx-profile>span:last-child,.cx-logo em){display:none}
+#cx-preview .cx-logo{margin-bottom:22px}
+#cx-preview .cx-main{padding:16px}
+}
+@container cx (max-width:800px){
+#cx-preview .cx-metrics{grid-template-columns:1fr 1fr}
+#cx-preview .cx-columns{grid-template-columns:1fr}
+#cx-preview .cx-stack:last-child{grid-template-columns:1fr 1fr}
+#cx-preview .cx-metric strong{font-size:22px;margin:4px 0}
+}
+@container cx (max-width:640px){
+#cx-preview .cx-aside{display:none}
+#cx-preview .cx-shell{flex-direction:column}
+#cx-preview .cx-main{padding:13px}
+#cx-preview .cx-heading{align-items:flex-start;flex-wrap:wrap;position:relative}
+#cx-preview .cx-tools{width:100%;display:grid;grid-template-columns:1fr 1fr}
+#cx-preview .cx-tools button{padding:10px 3px;gap:4px}
+#cx-preview .cx-tools button:first-child{position:absolute;right:0;top:3px;width:42px}
+#cx-preview .cx-bottom{display:flex;justify-content:space-around;border-top:1px solid var(--edge);background:var(--paper);padding:6px 0}
+#cx-preview .cx-bottom button{flex-direction:column;font-size:10px;padding:6px 2px;gap:4px}
+#cx-preview .cx-bottom button:first-child{color:var(--blue)}
+#cx-preview .cx-item{gap:8px;padding:13px 11px}
+#cx-preview .cx-item .cx-avatar{display:none}
+#cx-preview .cx-periods{margin:0 6px;gap:2px}
+#cx-preview .cx-periods button{padding:9px 4px;font-size:13px;align-items:center}
+#cx-preview .cx-periods .cx-flex{font-size:11px}
+#cx-preview .cx-dialog{margin-top:5px}
+}
+@container cx (max-width:510px){
+#cx-preview .cx-stack:last-child{grid-template-columns:1fr}
+#cx-preview .cx-metrics{gap:8px}
+#cx-preview .cx-metric{padding:12px 10px}
+#cx-preview .cx-metric strong{font-size:clamp(16px,4.95cqi,22px)}
+#cx-preview .cx-metric .cx-flex{font-size:11px;gap:4px}
+#cx-preview .cx-metric small{font-size:10.5px}
+#cx-preview .cx-item .cx-soft svg{display:none}
+#cx-preview .cx-periods .cx-flex{flex-wrap:wrap;justify-content:center}
+}
+@container cx (max-width:375px){
+#cx-preview .cx-main{padding:9px}
+#cx-preview .cx-metric{padding:11px 7px}
+#cx-preview .cx-metric svg:not(.cx-wave),#cx-preview .cx-periods b,#cx-preview .cx-tools .cx-secondary svg{display:none}
+#cx-preview .cx-periods button{font-size:12px}
+#cx-preview .cx-item{font-size:11px;gap:4px;padding:10px 7px}
+#cx-preview .cx-agenda>div:first-child{padding:13px 10px}
+#cx-preview .cx-item button{padding:6px}
+}
+@media(pointer:coarse){#cx-preview button{min-height:44px}}
+</style>
+<div class="cx-shell">
+  <aside class="cx-aside">
+    <div class="cx-logo">C<em style="font-style:normal">red<span>ix</span></em></div>
+    <small>Visão geral</small>
+    <button data-page="Carteira" aria-label="Carteira" class="cx-on"><i data-lucide="wallet"></i><span>Carteira</span></button>
+    <small>Operações</small>
+    <button data-page="Clientes" aria-label="Clientes"><i data-lucide="users"></i><span>Clientes</span></button>
+    <button data-page="Empréstimos" aria-label="Empréstimos"><i data-lucide="credit-card"></i><span>Empréstimos</span></button>
+    <button data-page="Parcelas" aria-label="Parcelas"><i data-lucide="calendar-days"></i><span>Parcelas</span></button>
+    <small>Financeiro</small>
+    <button data-page="Extrato" aria-label="Extrato"><i data-lucide="scroll-text"></i><span>Extrato</span></button>
+    <div class="cx-profile cx-flex"><span class="cx-avatar">DB</span><span>dbentooojj</span></div>
+  </aside>
+  <div class="cx-main">
+    <div class="cx-heading cx-flex cx-between">
+      <div><h1>Carteira</h1><div class="cx-caption">Quinta-feira, 17 de dezembro</div></div>
+      <div class="cx-flex cx-tools">
+        <button id="cx-privacy" aria-label="Ocultar valores"><span><i data-lucide="eye"></i></span><span hidden><i data-lucide="eye-off"></i></span></button>
+        <button data-page="Movimentar caixa" class="cx-secondary"><i data-lucide="arrow-down-up"></i>Movimentar caixa</button>
+        <button data-page="Novo empréstimo" class="cx-primary"><i data-lucide="plus"></i>Novo empréstimo</button>
+      </div>
+    </div>
+    <div class="cx-metrics" aria-label="Resumo da carteira">
+      <div class="cx-box cx-metric">
+        <svg class="cx-wave" viewBox="0 0 140 100" preserveAspectRatio="none" fill="none" aria-hidden="true"><path d="M0 105C83 87 78 24 145 15V110H0" fill="#ffffff13"/><path d="M20 105C103 87 98 36 145 32V110H20" fill="#ffffff12"/><path d="M55 105C105 91 126 55 145 53V110H55" fill="#ffffff13"/></svg>
+        <div class="cx-flex"><i data-lucide="wallet"></i>Saldo disponível</div><strong class="cx-number">R$ 14.985,00</strong><small>Em 2 contas</small>
+      </div>
+      <div class="cx-box cx-metric"><div class="cx-flex"><i data-lucide="circle-arrow-down-left"></i>Total a receber</div><strong class="cx-number">R$ 12.700,00</strong><small>Juros de <span class="cx-number">R$ 3.041,67</span></small></div>
+      <div class="cx-box cx-metric"><div class="cx-flex"><i data-lucide="briefcase-business"></i>Capital exposto</div><strong class="cx-number">R$ 9.658,33</strong><small>Principal em aberto</small></div>
+      <div class="cx-box cx-metric"><div class="cx-flex"><i data-lucide="trending-up"></i>Lucro realizado</div><strong class="cx-number cx-good">R$ 12.775,39</strong><small>Acumulado</small></div>
+    </div>
+    <div class="cx-columns">
+      <div class="cx-stack">
+        <section class="cx-box cx-agenda">
+          <div class="cx-flex cx-between"><h2>Recebimentos</h2><span class="cx-tag">Dados de exemplo</span></div>
+          <div class="cx-periods" aria-label="Vencimento">
+            <button style="--tone:var(--red)" aria-pressed="true"><span class="cx-flex">Em atraso <b>3</b></span><span class="cx-number">R$ 1.850,00</span></button>
+            <button style="--tone:var(--amber)" aria-pressed="false"><span class="cx-flex">Vence hoje <b>2</b></span><span class="cx-number">R$ 960,00</span></button>
+            <button style="--tone:var(--blue)" aria-pressed="false"><span class="cx-flex">Próximos 7 dias <b>3</b></span><span class="cx-number">R$ 2.420,00</span></button>
+          </div>
+          <div id="cx-list" aria-live="polite"></div>
+          <div class="cx-foot"><button data-page="Parcelas" class="cx-go">Ver todas as parcelas <i data-lucide="arrow-right"></i></button></div>
+        </section>
+        <details class="cx-box"><summary>Desempenho financeiro <i data-lucide="chevron-down"></i></summary>
+          <div class="cx-flex cx-between cx-statrow">Total já emprestado<b class="cx-number">R$ 60.490,00</b></div>
+          <div class="cx-flex cx-between cx-statrow">Total recebido<b class="cx-number">R$ 61.607,00</b></div>
+          <div class="cx-flex cx-between cx-statrow">Dinheiro adicionado<b class="cx-number">R$ 23.108,00</b></div>
+          <div class="cx-flex cx-between cx-statrow">Dinheiro retirado<b class="cx-number">R$ 9.240,00</b></div>
+          <div class="cx-flex cx-between cx-statrow">Aporte líquido<b class="cx-number">R$ 13.868,00</b></div>
+        </details>
+      </div>
+      <div class="cx-stack">
+        <section class="cx-box">
+          <h2>Contas financeiras</h2>
+          <div class="cx-flex cx-between cx-account"><span class="cx-flex"><i class="cx-dot"></i>BTG Pactual</span><b class="cx-number">R$ 13.835,00</b></div>
+          <div class="cx-flex cx-between cx-account"><span class="cx-flex"><i class="cx-dot" style="background:#7055df"></i>Dinheiro</span><b class="cx-number">R$ 1.150,00</b></div>
+          <div class="cx-flex cx-between cx-actions"><button class="cx-go" data-page="Transferir"><i data-lucide="arrow-left-right"></i>Transferir</button><button class="cx-go" data-page="Nova conta"><i data-lucide="plus"></i>Nova conta</button></div>
+        </section>
+        <section class="cx-box">
+          <h2>Recebido em dezembro</h2>
+          <strong class="cx-number" style="font-size:21px;letter-spacing:-.04em;display:block;margin:5px 0">R$ 20.510,00</strong>
+          <div class="cx-chart" role="img" aria-label="Recebimentos ilustrativos de julho a dezembro, com dezembro em destaque">
+            <span class="cx-month"><i style="height:13px"></i>Jul</span><span class="cx-month"><i style="height:25px"></i>Ago</span><span class="cx-month"><i style="height:17px"></i>Set</span><span class="cx-month"><i style="height:32px"></i>Out</span><span class="cx-month"><i style="height:28px"></i>Nov</span><span class="cx-month"><i style="height:64px"></i>Dez</span>
+          </div>
+          <div class="cx-tag" style="margin-top:8px">Histórico ilustrativo</div>
+        </section>
+      </div>
+    </div>
+  </div>
+  <nav class="cx-bottom" aria-label="Navegação"></nav>
+  <div class="cx-scrim" hidden>
+    <section class="cx-box cx-dialog" role="dialog" aria-modal="true" aria-labelledby="cx-modal-title">
+      <div class="cx-flex cx-between"><h2 id="cx-modal-title"></h2><button id="cx-close" aria-label="Fechar"><i data-lucide="x"></i></button></div>
+      <div id="cx-content"></div>
+      <span class="cx-tag">Prévia • Nenhuma operação será realizada</span>
+    </section>
+  </div>
+</div>
+</div>
+<script>
+(()=>{
+ const root=document.getElementById('cx-preview')
+ const get=s=>root.querySelector(s), all=s=>[...root.querySelectorAll(s)]
+ const data=[
+  [['Marina Costa','8 dias em atraso',850],['Lucas Alves','4 dias em atraso',600],['Ana Souza','2 dias em atraso',400]],
+  [['Pedro Lima','Hoje, 17 dez',510],['Beatriz Silva','Hoje, 17 dez',450]],
+  [['Clara Ramos','Amanhã, 18 dez',920],['Daniel Melo','Segunda, 21 dez',700],['Helena Dias','Quarta, 23 dez',800]]
+ ]
+ const brl=n=>n.toLocaleString('pt-BR',{style:'currency',currency:'BRL'})
+ const periods=all('.cx-periods button'), eye=get('#cx-privacy'), modal=get('.cx-scrim'), details=get('details')
+ const panels=all('.cx-aside,.cx-main,.cx-bottom')
+ let state={index:0,private:false,expanded:false}, trigger=null
+ const save=()=>window.openai?.setWidgetState?.({modelContent:null,privateContent:{...state}})?.catch(()=>{})
+ const value=n=>state.private?'••••••':brl(n)
+ const line=(label,n)=>'<div class="cx-flex cx-between cx-statrow"><span>'+label+'</span><b>'+value(n)+'</b></div>'
+ const action=label=>'<button class="cx-secondary" data-page="'+label+'">'+label+'</button>'
+ const money=all('.cx-number').map(el=>[el,el.textContent])
+ for(const btn of all('.cx-aside button'))get('.cx-bottom').append(btn.cloneNode(true))
+ function render(){
+  const i=state.index
+  periods.forEach((btn,j)=>btn.setAttribute('aria-pressed',String(i===j)))
+  eye.children[0].hidden=state.private
+  eye.children[1].hidden=!state.private
+  eye.setAttribute('aria-label',state.private?'Mostrar valores':'Ocultar valores')
+  for(const [el,text] of money)el.textContent=state.private?'••••••':text
+  get('.cx-chart').hidden=state.private
+  details.open=state.expanded
+  const list=get('#cx-list')
+  list.style.setProperty('--tone',periods[i].style.getPropertyValue('--tone'))
+  list.innerHTML=data[i].map(([name,due,n],j)=>{
+   const initials=name.split(' ').map(w=>w[0]).join('')
+   const label=i===0?'Cobrar':'Receber'
+   return '<div class="cx-item"><div class="cx-flex"><span aria-hidden="true" class="cx-avatar">'+initials+'</span><div><b>'+name+'</b><small>'+due+'</small></div></div><b class="cx-number">'+value(n)+'</b><button class="cx-soft" data-row="'+j+'" aria-label="'+label+' de '+name+'"><i data-lucide="'+(i===0?'message-circle':'check')+'"></i>'+label+'</button></div>'
+  }).join('')
+  globalThis.lucide?.createIcons({attrs:{width:16,height:16}})
+ }
+ function close(){
+  modal.hidden=true
+  panels.forEach(el=>el.inert=false)
+  trigger?.focus({preventScroll:true})
+ }
+ function open(title,html,btn){
+  if(modal.hidden){
+   trigger=btn
+   panels.forEach(el=>el.inert=true)
+  }
+  get('#cx-modal-title').textContent=title
+  get('#cx-content').innerHTML=html
+  modal.hidden=false
+  const offset=btn.getBoundingClientRect().top-root.getBoundingClientRect().top
+  get('.cx-dialog').style.marginTop=Math.max(0,Math.min(offset-90,root.offsetHeight-get('.cx-dialog').offsetHeight-32))+'px'
+  get('#cx-close').focus({preventScroll:true})
+ }
+ function showPage(page,btn){
+  if(page==='Carteira'){close();return}
+  const views={
+   'Clientes':data.flat().map(([name,due])=>'<div class="cx-statrow">'+name+' · '+due+'</div>').join(''),
+   'Parcelas':data.flat().map(([name,due,n])=>line(name+' · '+due,n)).join(''),
+   'Empréstimos':line('Capital exposto',9658.33)+line('Total a receber',12700)+'<p></p>'+action('Novo empréstimo'),
+   'Extrato':line('Dinheiro adicionado',23108)+line('Dinheiro retirado',9240)+line('Aporte líquido',13868),
+   'Movimentar caixa':line('Saldo disponível',14985)+'<p>Qual movimentação deseja registrar?</p>'+action('Adicionar dinheiro')+action('Retirar dinheiro')+action('Transferir'),
+   'Transferir':'<p>Entre contas da carteira</p>'+line('De BTG Pactual',13835)+line('Para Dinheiro',1150),
+   'Nova conta':'<p>Escolha o tipo de conta.</p>'+action('Conta bancária')+action('Dinheiro em espécie'),
+   'Novo empréstimo':'<p>Selecione o cliente para começar a simulação.</p>'+data.flat().slice(0,3).map(([name])=>action(name)).join(''),
+   'Adicionar dinheiro':'<p>Escolha a conta de destino.</p>'+action('BTG Pactual')+action('Dinheiro'),
+   'Retirar dinheiro':'<p>Escolha a conta de origem.</p>'+action('BTG Pactual')+action('Dinheiro'),
+   'BTG Pactual':line('Saldo da conta',13835),
+   'Dinheiro':line('Saldo da conta',1150),
+   'Conta bancária':'<p>Informe o banco, o nome da conta e o saldo inicial no cadastro.</p>',
+   'Dinheiro em espécie':'<p>Informe o nome do caixa e o saldo inicial no cadastro.</p>'
+  }
+  open(page,views[page]||'<p>Simulação de empréstimo</p>'+line('Saldo disponível para emprestar',14985),btn)
+ }
+ root.addEventListener('click',e=>{
+  const btn=e.target.closest('button')
+  if(e.target===modal||btn===get('#cx-close')){close();return}
+  if(!btn)return
+  if(btn===eye||periods.includes(btn)){
+   if(btn===eye)state.private=!state.private
+   else state.index=periods.indexOf(btn)
+   render();save()
+  }else if(btn.dataset.row!==undefined){
+   const [name,due,n]=data[state.index][Number(btn.dataset.row)]
+   const body=line(name,n)+'<p>'+due+'</p>'
+   open(state.index?'Receber parcela':'Prévia da cobrança',body+(state.index?'<p>Selecione a conta de destino.</p>'+action('BTG Pactual')+action('Dinheiro'):'<p>Olá, '+name.split(' ')[0]+'! Sua parcela de '+value(n)+' está em aberto. Pode confirmar a previsão de pagamento?</p>'),btn)
+  }else if(btn.dataset.page)showPage(btn.dataset.page,btn)
+ })
+ root.addEventListener('keydown',e=>{if(!modal.hidden&&e.key==='Escape')close()})
+ details.addEventListener('toggle',()=>{if(state.expanded!==details.open){state.expanded=details.open;save()}})
+ function restore(snapshot){
+  const s=snapshot?.privateContent
+  if(s&&[0,1,2].includes(s.index))state={index:s.index,private:s.private===true,expanded:s.expanded===true}
+  render()
+ }
+ restore(window.openai?.widgetState)
+ window.addEventListener('openai:set_globals',e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState)})
+ const design={mobile:false,radius:15,gap:14}
+ function style(){
+  root.style.maxWidth=design.mobile?'390px':'100%'
+  root.style.setProperty('--radius',design.radius+'px')
+  root.style.setProperty('--gap',design.gap+'px')
+ }
+ style()
+ if(globalThis.Tweak){
+  const t=new Tweak({container:root,onChange:style})
+  t.addToggle(design,'mobile',{label:'Visualizar no celular'})
+  t.addSlider(design,'radius',{label:'Cantos',min:6,max:22,unit:'px'})
+  t.addSlider(design,'gap',{label:'Espaçamento',min:8,max:20,unit:'px'})
+ }
+})()
+</script>

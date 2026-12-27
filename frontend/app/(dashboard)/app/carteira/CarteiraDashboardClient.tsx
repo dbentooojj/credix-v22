@@ -354,9 +354,9 @@ function DeadlineCard({
 
 function statusClass(color: QueueItem['statusColor']) {
   return {
-    red: 'border-rose-200 bg-rose-50 text-rose-700',
-    yellow: 'border-amber-200 bg-amber-50 text-amber-700',
-    green: 'border-emerald-200 bg-emerald-50 text-emerald-700',
+    red: 'text-rose-700',
+    yellow: 'text-amber-800',
+    green: 'text-emerald-700',
   }[color];
 }
 
@@ -368,7 +368,7 @@ function QueuePanel({
   totalPages,
   emptyMessage,
   emptyIcon,
-  badgeClassName,
+  countClassName,
   onPrevious,
   onNext,
   onViewAll,
@@ -381,7 +381,7 @@ function QueuePanel({
   totalPages: number;
   emptyMessage: string;
   emptyIcon: ReactNode;
-  badgeClassName: string;
+  countClassName: string;
   onPrevious: () => void;
   onNext: () => void;
   onViewAll: () => void;
@@ -393,7 +393,7 @@ function QueuePanel({
         <div className="min-w-0">
           <h2 className="text-base font-bold text-slate-900">{title}</h2>
         </div>
-        <span className={cn('shrink-0 rounded-full border px-2.5 py-1 text-xs font-semibold', badgeClassName)}>
+        <span className={cn('shrink-0 text-sm font-bold tabular-nums', countClassName)}>
           {totalItems}
         </span>
       </div>
@@ -413,7 +413,7 @@ function QueuePanel({
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={cn('rounded-full border px-2 py-0.5 text-xs font-semibold', statusClass(item.statusColor))}>
+                    <span className={cn('text-xs font-semibold', statusClass(item.statusColor))}>
                       {item.statusLabel}
                     </span>
                     <span className="text-xs text-slate-400">{item.dueRelative}</span>
@@ -1236,7 +1236,7 @@ export default function CarteiraDashboardClient() {
 
       <section className="grid gap-4 min-[1400px]:grid-cols-2">
         <QueuePanel
-          badgeClassName="border-stone-200 bg-stone-50 text-stone-700"
+          countClassName="text-slate-700"
           emptyIcon={<CalendarDays className="h-8 w-8 text-slate-300" />}
           emptyMessage="Nenhum vencimento próximo."
           items={pagedUpcoming}
@@ -1260,7 +1260,7 @@ export default function CarteiraDashboardClient() {
         />
 
         <QueuePanel
-          badgeClassName="border-rose-200 bg-rose-50 text-rose-700"
+          countClassName="text-rose-700"
           emptyIcon={<CheckCircle2 className="h-8 w-8 text-emerald-400" />}
           emptyMessage="Nenhuma cobrança em atraso."
           items={pagedOverdue}

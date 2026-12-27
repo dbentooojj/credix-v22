@@ -1,6 +1,5 @@
 import type { Metadata } from 'next';
 import CarteiraDashboardClient from './CarteiraDashboardClient';
-import './carteira.css';
 
 export const metadata: Metadata = {
   title: 'Carteira - Credix',

@@ -46,22 +46,22 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center bg-stone-50 px-5 py-10 safe-area-top safe-area-bottom">
-      <section className="w-full max-w-[390px]">
+    <main className="reading-theme flex min-h-screen items-center justify-center px-5 py-10 safe-area-top safe-area-bottom">
+      <section className="w-full max-w-[25rem]">
         <header className="mb-8 text-center">
-          <h1 className="text-2xl font-bold tracking-tight text-stone-900">Entrar</h1>
-          <p className="mt-2 text-sm text-stone-500">Acesse sua conta pessoal.</p>
+          <h1 className="text-2xl font-bold tracking-tight text-slate-900">Entrar</h1>
+          <p className="mt-2 text-base text-slate-700">Acesse sua conta pessoal.</p>
         </header>
 
         <form onSubmit={handleLogin} className="space-y-5">
           <div>
-            <label htmlFor="email" className="mb-2 block text-sm font-semibold text-stone-700">
+            <label htmlFor="email" className="mb-2 block text-base font-semibold text-slate-700">
               E-mail
             </label>
             <div className="relative">
               <Mail
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-700"
               />
               <input
                 id="email"
@@ -71,20 +71,20 @@ export default function LoginPage() {
                 required
                 autoComplete="email"
                 autoFocus
-                className="min-h-12 w-full rounded-xl border border-stone-200 bg-white py-3 pl-10 pr-4 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-[#4F7EF7]/60"
+                className="min-h-12 w-full rounded-xl border border-slate-400 bg-white py-3 pl-10 pr-4 text-base text-slate-900 outline-none transition placeholder:text-slate-700 focus:border-[#4F7EF7]/60"
                 placeholder="seu@email.com"
               />
             </div>
           </div>
 
           <div>
-            <label htmlFor="password" className="mb-2 block text-sm font-semibold text-stone-700">
+            <label htmlFor="password" className="mb-2 block text-base font-semibold text-slate-700">
               Senha
             </label>
             <div className="relative">
               <Lock
                 aria-hidden="true"
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-stone-400"
+                className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-700"
               />
               <input
                 id="password"
@@ -93,14 +93,14 @@ export default function LoginPage() {
                 onChange={(e) => setPassword(e.target.value)}
                 required
                 autoComplete="current-password"
-                className="min-h-12 w-full rounded-xl border border-stone-200 bg-white py-3 pl-10 pr-12 text-sm text-stone-900 outline-none transition placeholder:text-stone-400 focus:border-[#4F7EF7]/60"
+                className="min-h-12 w-full rounded-xl border border-slate-400 bg-white py-3 pl-10 pr-12 text-base text-slate-900 outline-none transition placeholder:text-slate-700 focus:border-[#4F7EF7]/60"
                 placeholder="Digite sua senha"
               />
               <button
                 type="button"
                 onClick={() => setShowPassword((current) => !current)}
                 aria-label={showPassword ? "Ocultar senha" : "Mostrar senha"}
-                className="absolute right-2.5 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-stone-400 transition hover:bg-stone-100 hover:text-stone-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F7EF7]"
+                className="absolute right-1 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-lg text-slate-700 transition hover:bg-stone-100 hover:text-stone-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#4F7EF7]"
               >
                 {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
@@ -108,7 +108,7 @@ export default function LoginPage() {
           </div>
 
           {errorMsg && (
-            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-medium text-rose-700">
+            <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-medium text-rose-700">
               {errorMsg}
             </div>
           )}
@@ -116,7 +116,7 @@ export default function LoginPage() {
           <button
             type="submit"
             disabled={loading}
-            className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#4F7EF7] px-4 py-3 text-sm font-bold text-white transition hover:bg-[#3B6EF0] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#4F7EF7]/20 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-65"
+            className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#4F7EF7] px-4 py-3 text-base font-bold text-white transition hover:bg-[#3B6EF0] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#4F7EF7]/20 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-65"
           >
             {loading ? (
               <span className="flex items-center gap-2">

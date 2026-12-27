@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { StatusText } from "../../../components/StatusText";
 import { ArrowUpDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
 
 type Summary = { totalLoaned: number; totalReceived: number; realizedProfit: number; totalOpen: number; loansCount: number; settledLoansCount: number };
@@ -78,7 +79,7 @@ export function ClientFinancialPanel({ financials, page, pageSize, onSortStatusC
             ["Quantidade de empréstimos", values.loansCount, false],
             ["Empréstimos quitados", values.settledLoansCount, true],
           ] as const).map(([label, value, positive]) => (
-            <div key={label} className="min-w-0 rounded-lg bg-slate-800/40 px-3 py-2.5">
+            <div key={label} className="min-w-0 py-2">
               <div className="text-xs text-slate-400">{label}</div>
               <div className={`mt-1 break-words text-sm font-bold tabular-nums ${positive ? "text-emerald-500" : label === "Lucro realizado" ? "text-red-400" : "text-slate-300"}`}>{value}</div>
             </div>
@@ -141,21 +142,19 @@ export function ClientFinancialPanel({ financials, page, pageSize, onSortStatusC
                 </td>
                 <td className="px-2 py-2 text-right tabular-nums text-emerald-500">{money(loan.received)}</td>
                 <td className={`px-2 py-2 text-right tabular-nums ${loan.status === "ATRASADO" ? "text-red-400" : ""}`}>{money(loan.open)}</td>
-                <td className={`px-2 py-2 ${loan.status === "ATRASADO" ? "text-red-400" : loan.status === "QUITADO" ? "text-emerald-500" : loan.status === "EM_DIA" ? "text-blue-400" : loan.status === "PENDENTE" ? "text-amber-400" : "text-slate-400"}`}>{statuses[loan.status] || loan.status}</td>
+                <td className="px-2 py-2"><StatusText label={statuses[loan.status] || loan.status} /></td>
               </tr>)}</tbody>
             </table>
           </div>
           <div className="grid gap-2 md:hidden">
             {history.data.rows.map((loan) => (
-              <article key={loan.loanId} className="min-w-0 rounded-xl border border-slate-200 bg-white/70 p-3 shadow-sm">
+              <article key={loan.loanId} className="min-w-0 border-b border-slate-200 py-3">
                 <div className="flex min-w-0 items-start justify-between gap-3">
                   <div className="min-w-0">
                     <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Data do empréstimo</div>
                     <div className="mt-1 text-sm font-semibold text-slate-700">{loan.startDate.split("-").reverse().join("/")}</div>
                   </div>
-                  <span className={`shrink-0 text-xs font-semibold ${loan.status === "ATRASADO" ? "text-red-400" : loan.status === "QUITADO" ? "text-emerald-500" : loan.status === "EM_DIA" ? "text-blue-400" : loan.status === "PENDENTE" ? "text-amber-400" : "text-slate-400"}`}>
-                    {statuses[loan.status] || loan.status}
-                  </span>
+                  <StatusText label={statuses[loan.status] || loan.status} />
                 </div>
 
                 <dl className="mt-3 grid min-w-0 grid-cols-2 gap-x-3 gap-y-3 border-t border-slate-200 pt-3">

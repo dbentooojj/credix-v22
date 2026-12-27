@@ -5,6 +5,7 @@ import { ClientFinancialPanel, useClientFinancials, type LoanStatusSort } from "
 import { ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass } from "../../../components/ModalBase";
 import { FilterBar } from "../../../components/FilterBar";
 import { MobileDataCard, MobileDataCardRow } from "../../../components/MobileDataCard";
+import { StatusText } from "../../../components/StatusText";
 import { PageHeader } from "../../../components/PageHeader";
 import { useToast } from "../../../components/ToastProvider";
 import { readApiMessage, readJsonOrThrow } from "../../../../utils/apiClient";
@@ -78,38 +79,24 @@ function formatPhone(value: any) {
   return value || "-";
 }
 
-function getScoreIndicator(scoreValue: number) {
-  const score = Number.isFinite(Number(scoreValue)) ? Number(scoreValue) : 0;
-  if (score >= 850) {
-    return {
-      badgeClass: "border-emerald-300 bg-emerald-50 text-emerald-700",
-      dotClass: "bg-emerald-500",
-      textClass: "text-emerald-700",
-      label: "Risco baixo",
-    };
-  }
-  if (score >= 700) {
-    return {
-      badgeClass: "border-yellow-300 bg-yellow-50 text-yellow-700",
-      dotClass: "bg-yellow-500",
-      textClass: "text-yellow-700",
-      label: "Risco moderado",
-    };
-  }
-  if (score >= 550) {
-    return {
-      badgeClass: "border-orange-300 bg-orange-50 text-orange-700",
-      dotClass: "bg-orange-500",
-      textClass: "text-orange-700",
-      label: "Risco medio",
-    };
-  }
-  return {
-    badgeClass: "border-red-300 bg-red-50 text-red-700",
-    dotClass: "bg-red-500",
-    textClass: "text-red-700",
-    label: "Risco alto",
-  };
+function getScoreIndicator(score: number) {
+  if (score >= 850) return { textClass: "text-emerald-700", label: "Risco baixo" };
+  if (score >= 700) return { textClass: "text-yellow-800", label: "Risco moderado" };
+  if (score >= 550) return { textClass: "text-orange-800", label: "Risco médio" };
+  return { textClass: "text-rose-700", label: "Risco alto" };
+}
+
+function CredixScore({ debtor }: { debtor: ClientOverview }) {
+  if (!(debtor.totalDueCount > 0)) return <span className="text-xs text-slate-600">Sem histórico</span>;
+
+  const score = Number(debtor.score);
+  const { textClass, label } = getScoreIndicator(Number.isFinite(score) ? score : 0);
+  return (
+    <span className="inline-flex flex-col">
+      <strong className={`text-base font-bold tabular-nums ${textClass}`}>{debtor.score}</strong>
+      <span className="text-xs font-normal text-slate-600">{label}</span>
+    </span>
+  );
 }
 
 export function ClientesClient() {
@@ -340,22 +327,8 @@ export function ClientesClient() {
     return <ArrowUpDownIcon className="h-3 w-3 opacity-100 ml-1 inline text-blue-500" />;
   }
 
-  function getStatusBadge(status: string) {
-    switch (status) {
-      case "Ativo":
-      case "Quitado":
-        return "bg-emerald-100 text-emerald-800 border-emerald-300";
-      case "Atrasado":
-        return "bg-red-100 text-red-800 border-red-300";
-      case "Inativo":
-        return "bg-slate-200 text-slate-800 border-slate-300";
-      default:
-        return "bg-slate-200 text-slate-800 border-slate-300";
-    }
-  }
-
   return (
-    <div className="mobile-page w-full max-w-[1600px] mx-auto pb-24 lg:pb-8">
+    <div className="mobile-page w-full max-w-[90rem] mx-auto pb-24 lg:pb-8">
       <PageHeader
         title="Clientes"
         actions={(
@@ -368,29 +341,29 @@ export function ClientesClient() {
       {error && <div role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{error} <button type="button" className="ml-2 underline" onClick={() => void fetchData()}>Recarregar dados</button></div>}
 
       {/* KPIs */}
-      <div className="mobile-metrics mb-6 grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mobile-metrics mb-6 grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
           <div className="absolute inset-x-0 top-0 h-0.5 bg-[#4F7EF7]" />
           <UsersIcon className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-[0.68rem] sm:text-[13px] font-semibold uppercase tracking-wider text-slate-400">Total de clientes</p>
+          <p className="text-xs font-semibold text-slate-400">Total de clientes</p>
           <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-slate-100">{loading ? "..." : totalDebtors}</p>
         </div>
         <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
           <div className="absolute inset-x-0 top-0 h-0.5 bg-emerald-500" />
           <CheckCircle2Icon className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-[0.68rem] sm:text-[13px] font-semibold uppercase tracking-wider text-slate-400">Clientes ativos</p>
+          <p className="text-xs font-semibold text-slate-400">Clientes ativos</p>
           <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-emerald-400">{loading ? "..." : activeDebtors}</p>
         </div>
         <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
           <div className="absolute inset-x-0 top-0 h-0.5 bg-slate-500" />
           <ClockIcon className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-[0.68rem] sm:text-[13px] font-semibold uppercase tracking-wider text-slate-400">Clientes inativos</p>
+          <p className="text-xs font-semibold text-slate-400">Clientes inativos</p>
           <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-slate-100">{loading ? "..." : inactiveDebtors}</p>
         </div>
         <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
           <div className="absolute inset-x-0 top-0 h-0.5 bg-red-500" />
           <AlertTriangleIcon className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-[0.68rem] sm:text-[13px] font-semibold uppercase tracking-wider text-slate-400">Com atraso</p>
+          <p className="text-xs font-semibold text-slate-400">Com atraso</p>
           <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-red-400">{loading ? "..." : overdueDebtors}</p>
         </div>
       </div>
@@ -456,8 +429,8 @@ export function ClientesClient() {
         </FilterBar>
 
         {/* Tabela */}
-        <div className="hidden overflow-x-auto rounded-xl border border-slate-800 md:block">
-          <table className="w-full min-w-[820px] table-fixed text-left text-sm text-slate-300">
+        <div className="hidden overflow-x-auto border-y border-slate-800 md:block">
+          <table className="w-full text-left text-sm text-slate-300">
             <colgroup>
               <col className="w-[26%]" /><col className="w-[12%]" /><col className="w-[20%]" />
               <col className="w-[14%]" /><col className="w-[18%]" /><col className="w-[10%]" />
@@ -502,12 +475,11 @@ export function ClientesClient() {
                 </tr>
               ) : (
                 pageRows.map((debtor) => {
-                  const scoreInfo = getScoreIndicator(debtor.score);
                   const expanded = expandedId === String(debtor.id);
                   return (
                     <Fragment key={debtor.id}>
                     <tr onClick={(event) => handleClientRowClick(event, debtor.id)}
-                      className={`cursor-pointer border-t border-slate-200/70 first:border-t-0 transition-colors ${expanded ? "bg-[#eef4ff]" : "hover:bg-slate-800/40"}`}>
+                      className={`cursor-pointer border-t border-slate-200/70 first:border-t-0 transition-colors ${expanded ? "bg-slate-800" : "hover:bg-slate-800/40"}`}>
                       <td className="px-4 py-3">
                         <div className="text-slate-100">{renderClientName(debtor)}</div>
                         <div className="mt-1 text-xs text-slate-400">
@@ -516,13 +488,7 @@ export function ClientesClient() {
                         </div>
                       </td>
                       <td className="px-4 py-3">
-                        <span
-                          className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadge(
-                            debtor.uiStatus
-                          )}`}
-                        >
-                          {debtor.uiStatus}
-                        </span>
+                        <StatusText label={debtor.uiStatus} />
                       </td>
                       <td className="px-4 py-3">
                         {debtor.overdueCount > 0 ? (
@@ -537,21 +503,7 @@ export function ClientesClient() {
                         )}
                       </td>
                       <td className="px-4 py-3 text-center">
-                        {debtor.totalDueCount > 0 ? (
-                          <div className="inline-flex flex-col items-center">
-                            <div
-                              className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-extrabold ${scoreInfo.badgeClass}`}
-                            >
-                              <span className={`h-2 w-2 rounded-full ${scoreInfo.dotClass}`} />
-                              {debtor.score}
-                            </div>
-                            <span className="mt-1 block text-[10px] font-bold uppercase tracking-wider text-slate-500">
-                              {scoreInfo.label}
-                            </span>
-                          </div>
-                        ) : (
-                          <span className="text-xs font-semibold text-slate-600">Sem histórico</span>
-                        )}
+                        <CredixScore debtor={debtor} />
                       </td>
                       <td className="px-4 py-3 text-right">
                         {debtor.openTotal > 0 ? (
@@ -572,7 +524,7 @@ export function ClientesClient() {
                         </div>
                       </td>
                     </tr>
-                    {expanded ? <tr id={"table-client-financials-" + debtor.id} className="bg-[#eef4ff]">
+                    {expanded ? <tr id={"table-client-financials-" + debtor.id} className="bg-slate-800">
                       <td colSpan={6} className="p-0">{renderFinancialPanel()}</td>
                     </tr> : null}
                     </Fragment>
@@ -595,7 +547,6 @@ export function ClientesClient() {
             </div>
           ) : (
             pageRows.map((debtor) => {
-              const scoreInfo = getScoreIndicator(debtor.score);
               const documentText = formatDocument(debtor.document || debtor.cpf) || "Sem documento";
               const phoneText = formatPhone(debtor.phone) || "Sem telefone";
               const situation = situationText(debtor);
@@ -604,7 +555,7 @@ export function ClientesClient() {
               return (
                 <div key={debtor.id} onClick={(event) => handleClientRowClick(event, debtor.id)} className="cursor-pointer rounded-2xl">
                 <MobileDataCard
-                  className={expanded ? "!bg-[#eef4ff]" : undefined}
+                  className={expanded ? "bg-slate-800" : undefined}
                   title={renderClientName(debtor, true)}
                   subtitle={(
                     <div className="space-y-1">
@@ -619,9 +570,7 @@ export function ClientesClient() {
                     </div>
                   )}
                   badge={(
-                    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${getStatusBadge(debtor.uiStatus)}`}>
-                      {debtor.uiStatus}
-                    </span>
+                    <StatusText label={debtor.uiStatus} />
                   )}
                   actions={(
                     <div className="flex items-center justify-end gap-2">
@@ -662,8 +611,7 @@ export function ClientesClient() {
                     <div>
                       <MobileDataCardRow
                         label="Índice Credix"
-                        value={debtor.totalDueCount > 0 ? debtor.score + " · " + scoreInfo.label : "Sem histórico"}
-                        valueClassName={debtor.totalDueCount > 0 ? scoreInfo.textClass : "text-slate-400"}
+                        value={<CredixScore debtor={debtor} />}
                         className="bg-slate-50"
                       />
                     </div>

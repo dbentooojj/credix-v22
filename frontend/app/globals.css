@@ -782,10 +782,6 @@ button, a, [role="button"] {
 .dashboard-theme {
   position: relative;
   min-height: 100vh;
-  background:
-    radial-gradient(900px 420px at 0% -4%, rgba(79, 126, 247, 0.16), transparent 58%),
-    radial-gradient(840px 460px at 100% 0%, rgba(79, 126, 247, 0.1), transparent 52%),
-    linear-gradient(180deg, #f7faff 0%, #f0f4fa 42%, #eef3fb 100%);
   color: var(--color-text-primary);
 }
 
@@ -827,7 +823,7 @@ button, a, [role="button"] {
 .dashboard-theme .bg-slate-900\/40,
 .dashboard-theme .bg-slate-900\/30,
 .dashboard-theme .bg-slate-900\/20 {
-  background: rgba(255, 255, 255, 0.96) !important;
+  background: var(--reading-panel) !important;
 }
 
 .dashboard-theme .bg-slate-800,
@@ -839,11 +835,11 @@ button, a, [role="button"] {
 .dashboard-theme .bg-slate-800\/40,
 .dashboard-theme .bg-slate-800\/30,
 .dashboard-theme .bg-slate-800\/20 {
-  background: rgba(247, 249, 252, 0.96) !important;
+  background: var(--reading-inset) !important;
 }
 
 .dashboard-theme thead.bg-slate-900\/80 {
-  background: rgba(247, 249, 252, 1) !important;
+  background: var(--reading-inset) !important;
 }
 
 .dashboard-theme .border-slate-800,
@@ -857,7 +853,7 @@ button, a, [role="button"] {
 .dashboard-theme .border-slate-700\/30,
 .dashboard-theme .border-slate-600,
 .dashboard-theme .border-slate-600\/50 {
-  border-color: rgba(203, 213, 225, 0.8) !important;
+  border-color: var(--reading-line) !important;
 }
 
 .dashboard-theme .hover\:bg-slate-900\/90:hover,
@@ -869,7 +865,7 @@ button, a, [role="button"] {
 .dashboard-theme .hover\:bg-slate-800\/60:hover,
 .dashboard-theme .hover\:bg-slate-800\/40:hover,
 .dashboard-theme .hover\:bg-slate-700:hover {
-  background: rgba(247, 249, 252, 1) !important;
+  background: var(--reading-inset) !important;
 }
 
 .dashboard-theme .hover\:border-slate-700:hover,
@@ -881,7 +877,7 @@ button, a, [role="button"] {
 .dashboard-theme .shadow-lg,
 .dashboard-theme .shadow-xl,
 .dashboard-theme .shadow-2xl {
-  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.08) !important;
+  box-shadow: none !important;
 }
 
 @media print {
