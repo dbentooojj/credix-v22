@@ -1,12 +1,14 @@
 "use client";
 
 import { ReactNode, useState } from "react";
+import { usePathname } from "next/navigation";
 import { CashAdjustmentModalProvider } from "../components/CashAdjustmentModalProvider";
 import { Header } from "../components/Header";
 import { Sidebar } from "../components/Sidebar";
 import { ToastProvider } from "../components/ToastProvider";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
+  const isWallet = usePathname() === "/app/carteira";
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
@@ -20,7 +22,7 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="dashboard-theme min-h-screen">
+    <div className={`dashboard-theme min-h-screen${isWallet ? " wallet-theme" : ""}`}>
       <Header isOpen={isSidebarOpen} onMenuClick={handleMenuClick} />
 
       <div className="relative flex pt-16 sm:pt-20">

@@ -1,0 +1,140 @@
+/* Scale rem-based spacing and controls together, only while Carteira is open. */
+@media screen and (min-width: 768px) {
+  html:has(.wallet-theme) {
+    font-size: clamp(100%, 70% + 0.46vw, 125%);
+  }
+}
+
+.dashboard-theme.wallet-theme {
+  --wallet-panel: #e5eaf0;
+  --wallet-inset: #d8e0eb;
+  --wallet-line: #afbece;
+  --wallet-blue: #194da8;
+  --color-text-primary: #17283e;
+  --color-text-secondary: #394e66;
+  --color-text-muted: #394e66;
+  background: #c9d2df;
+  color: var(--color-text-primary);
+}
+
+.wallet-theme :is(.mobile-header, aside, .bg-white, [role="dialog"]) {
+  background-color: var(--wallet-panel);
+}
+
+.wallet-theme :is(.mobile-header, aside, .mobile-header button, .mobile-header .shadow-sm) {
+  box-shadow: none;
+  backdrop-filter: none;
+}
+
+.wallet-theme :is(.border-slate-100, .border-slate-200, .border-slate-300, aside, .mobile-header),
+.wallet-theme .statement-row {
+  border-color: var(--wallet-line);
+}
+
+.wallet-theme :is(.bg-slate-50, .bg-slate-100, .bg-stone-50, .bg-stone-100, .hover\:bg-slate-50:hover) {
+  background-color: var(--wallet-inset);
+}
+
+.wallet-theme :is(.text-slate-800, .text-slate-900, .text-slate-950) {
+  color: var(--color-text-primary);
+}
+
+.wallet-theme :is(.text-blue-700, .text-\[\#4F7EF7\]) { color: var(--wallet-blue); }
+.wallet-theme :is(.bg-blue-50, .bg-\[\#EEF4FF\]) {
+  background-color: #c6d8f5;
+  box-shadow: none;
+}
+
+.wallet-theme .bg-blue-600 { background-color: #2456b7; }
+.wallet-theme .bg-blue-600:hover { background-color: var(--wallet-blue); }
+.wallet-theme :is(.bg-rose-50, .bg-rose-50\/60) { background-color: #efdde1; }
+.wallet-theme :is(.text-rose-600, .text-rose-700) { color: #9d1837; }
+.wallet-theme .border-rose-200 { border-color: #d3a5b3; }
+.wallet-theme .bg-emerald-50 { background-color: #c8e6dd; }
+.wallet-theme .text-emerald-700 { color: #065e47; }
+.wallet-theme .mobile-accounts button:disabled { opacity: .7; }
+.wallet-theme .mobile-accounts > .grid > div > div:last-child { flex-wrap: wrap; }
+.wallet-theme .mobile-accounts > .grid .rounded-full { flex-shrink: 0; }
+.wallet-theme .portfolio-page canvas { max-width: 100%; }
+
+.wallet-theme [role="dialog"] {
+  --line: var(--wallet-line);
+  --muted: var(--color-text-muted);
+  --ink: var(--color-text-primary);
+}
+
+.wallet-theme [role="dialog"] :is(input:not([type="checkbox"]), select, textarea) {
+  background-color: var(--wallet-inset);
+  color: var(--color-text-primary);
+  font-size: 1rem;
+}
+
+.wallet-theme .text-xs { font-size: .85rem; line-height: 1.4; }
+.wallet-theme .text-sm { font-size: .95rem; line-height: 1.45; }
+.wallet-theme aside h3 { font-size: .72rem; }
+.wallet-theme aside svg { width: 1.2rem; height: 1.2rem; }
+.wallet-theme .mobile-accounts > .grid,
+.wallet-theme .statement-row,
+.wallet-theme .portfolio-page p { overflow-wrap: anywhere; }
+
+.wallet-theme .statement-row > span:first-child {
+  white-space: normal;
+  overflow: visible;
+}
+
+.wallet-theme .portfolio-deadlines > button,
+.wallet-theme .portfolio-queue > div:last-child {
+  flex-wrap: wrap;
+  gap: .5rem;
+}
+
+.wallet-theme .portfolio-deadlines > button > span:last-child {
+  max-width: 100%;
+  margin-left: auto;
+  overflow-wrap: anywhere;
+}
+
+/* Keep the existing account count layout on wide screens. */
+@media (min-width: 768px) and (max-width: 1919px) {
+  .wallet-theme .mobile-accounts > .grid {
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  }
+}
+
+@media (min-width: 768px) {
+  .wallet-theme .statement-row {
+    grid-template-columns: minmax(0, 1fr) minmax(7rem, .5fr) 9rem minmax(8rem, auto);
+  }
+
+  .wallet-theme .mobile-accounts > .grid button {
+    min-height: 2rem;
+  }
+}
+
+@media (max-width: 767px) {
+  .wallet-theme :is(.mobile-accounts, .mobile-statement) h2 { font-size: 1.125rem; }
+  .wallet-theme .mobile-accounts > div:first-child button { font-size: .875rem; }
+  .wallet-theme .mobile-accounts > .grid > div { grid-template-columns: minmax(0, 1fr) fit-content(60%); }
+  .wallet-theme .mobile-accounts > .grid > div > p { font-size: 1.125rem; }
+  .wallet-theme .statement-row > span { font-size: .875rem; }
+  .wallet-theme .statement-row > span:last-child { white-space: normal; }
+  .wallet-theme .statement-row { grid-template-columns: minmax(0, 1fr) fit-content(55%); }
+  .wallet-theme .portfolio-page :is(.text-sm, [role="combobox"]) { font-size: 1rem; }
+  .wallet-theme .portfolio-page [role="combobox"] { min-height: 44px; }
+  .wallet-theme .portfolio-analysis article > div:first-child { flex-wrap: wrap; }
+  .wallet-theme .portfolio-queue button { padding-inline: .55rem; }
+  .wallet-theme .portfolio-balance > div > .grid > div,
+  .wallet-theme .portfolio-metrics article,
+  .wallet-theme .portfolio-deadlines > button { background-color: transparent; }
+  .wallet-theme .mobile-accounts > .grid > div,
+  .wallet-theme .portfolio-deadlines > button + button,
+  .wallet-theme .portfolio-queue > div:nth-child(2) > div { border-color: var(--wallet-line); }
+}
+
+@media (max-width: 359px) {
+  .wallet-theme .portfolio-balance > div > .grid,
+  .wallet-theme .portfolio-metrics,
+  .wallet-theme .portfolio-analysis article > .grid { grid-template-columns: 1fr; }
+  .wallet-theme .portfolio-metrics article + article { border: 0; border-top: 1px solid var(--wallet-line); }
+  .wallet-theme .portfolio-analysis .col-span-2 { grid-column: auto; }
+}

@@ -104,27 +104,23 @@
   .mobile-statement > button { min-height: 44px; margin-top: 0; }
 
   .portfolio-page { gap: 16px; }
-  .portfolio-balance { border: 0; border-radius: 14px; background: #162c51; }
+  .portfolio-balance { border: 0; border-radius: 14px; }
   .portfolio-balance > div { padding: 18px; gap: 18px; }
-  .portfolio-balance > div > div:first-child > div:first-child { color: #d1e0f6 !important; }
-  .portfolio-balance > div > div:first-child > p { margin-top: 10px; font-size: 34px; color: white; }
-  .portfolio-balance > div > div:first-child > p.text-rose-600 { color: #ffb9c2; }
+  .portfolio-balance > div > div:first-child > p { margin-top: 10px; font-size: 34px; }
   .portfolio-balance > div > div:first-child > div:last-child { margin-top: 12px; }
-  .portfolio-balance > div > .grid { grid-template-columns: repeat(2,minmax(0,1fr)); border-top: 1px solid #ffffff30; padding-top: 14px; gap: 12px; }
+  .portfolio-balance > div > .grid { grid-template-columns: repeat(2,minmax(0,1fr)); border-top: 1px solid var(--wallet-line); padding-top: 14px; gap: 12px; }
   .portfolio-balance > div > .grid > div { padding: 0; border: 0; background: transparent; }
-  .portfolio-balance > div > .grid p:first-child { color: #d1e0f6 !important; font-size: 10px; }
-  .portfolio-balance > div > .grid p:last-child { color: white; font-size: 15px; }
-  .portfolio-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0; border: 1px solid #dce3ed; border-radius: 12px; background: white; }
+  .portfolio-balance > div > .grid p:last-child { font-size: 1rem; }
+  .portfolio-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 0; border: 1px solid var(--wallet-line); border-radius: 12px; background: var(--wallet-panel); }
   .portfolio-metrics article { min-width: 0; border: 0; border-radius: 0; padding: 12px; background: transparent; }
-  .portfolio-metrics article:nth-child(even) { border-left: 1px solid #e9edf3; }
-  .portfolio-metrics article:nth-child(n+3) { border-top: 1px solid #e9edf3; }
+  .portfolio-metrics article:nth-child(even) { border-left: 1px solid var(--wallet-line); }
+  .portfolio-metrics article:nth-child(n+3) { border-top: 1px solid var(--wallet-line); }
   .portfolio-metrics article > div > span { display: none; }
-  .portfolio-metrics p.truncate { white-space: normal; overflow-wrap: anywhere; font-size: 17px; }
-  .portfolio-metrics article p:first-child { font-size: 11px; }
+  .portfolio-metrics p.font-bold { font-size: clamp(1.125rem, 5.1vw, 1.25rem); }
   .portfolio-analysis article { border-radius: 12px; }
   .portfolio-analysis article > .grid { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; margin-top: 14px; }
   .portfolio-analysis .text-3xl, .portfolio-analysis .text-2xl { font-size: 23px; }
-  .portfolio-deadlines { gap: 0; border: 1px solid #dce3ed; background: white; border-radius: 12px; }
+  .portfolio-deadlines { gap: 0; border: 1px solid var(--wallet-line); background: var(--wallet-panel); border-radius: 12px; }
   .portfolio-deadlines > button { min-height: 76px; padding: 12px; border: 0; border-radius: 0; background: transparent; }
   .portfolio-deadlines > button + button { border-top: 1px solid #e9edf3; }
   .portfolio-queue { height: auto; border-radius: 12px; }

@@ -27,6 +27,7 @@ import {
   PointElement,
   Tooltip,
   type ChartOptions,
+  type ScriptableScaleContext,
 } from 'chart.js';
 import { Bar, Line } from 'react-chartjs-2';
 
@@ -176,6 +177,17 @@ function formatPercent(value: unknown) {
   }).format(toFiniteNumber(value) / 100);
 }
 
+function chartTicks(family: string) {
+  return {
+    color: '#394e66',
+    font: ({ chart }: ScriptableScaleContext) => ({
+      family,
+      size: chart.width >= 900 ? 16 : 13,
+      weight: 600,
+    }),
+  };
+}
+
 function formatCompactCurrency(value: unknown) {
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
@@ -248,7 +260,7 @@ function MetricCard({
             <p className="text-xs font-semibold text-slate-500">{label}</p>
             {note ? <InfoHint text={note} /> : null}
           </div>
-          <p className="mt-2 truncate text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{value}</p>
+          <p className="mt-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{value}</p>
           {detail ? <p className="mt-1 text-xs font-medium text-slate-500">{detail}</p> : null}
         </div>
         <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', toneClasses)}>
@@ -376,7 +388,7 @@ function QueuePanel({
   renderActions: (item: QueueItem) => ReactNode;
 }) {
   return (
-    <article className="portfolio-queue flex h-[460px] min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+    <article className="portfolio-queue flex h-[29rem] min-w-0 flex-col rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
       <div className="flex items-start justify-between gap-4">
         <div className="min-w-0">
           <h2 className="text-base font-bold text-slate-900">{title}</h2>
@@ -401,12 +413,12 @@ function QueuePanel({
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className={cn('rounded-full border px-2 py-0.5 text-[0.65rem] font-semibold', statusClass(item.statusColor))}>
+                    <span className={cn('rounded-full border px-2 py-0.5 text-xs font-semibold', statusClass(item.statusColor))}>
                       {item.statusLabel}
                     </span>
                     <span className="text-xs text-slate-400">{item.dueRelative}</span>
                   </div>
-                  <p className="mt-2 truncate text-sm font-semibold text-slate-900">{item.debtorName}</p>
+                  <p className="mt-2 text-sm font-semibold text-slate-900">{item.debtorName}</p>
                   <p className="mt-1 text-xs text-slate-500">
                     Parcela {item.installmentNumber}/{item.loanInstallmentsCount} · {formatDate(item.dueDate)}
                   </p>
@@ -461,7 +473,7 @@ function QueuePanel({
 
 function LoadingState() {
   return (
-    <div className="mx-auto w-full max-w-[1440px] animate-pulse space-y-5" aria-label="Carregando carteira">
+    <div className="mx-auto w-full max-w-[90rem] animate-pulse space-y-5" aria-label="Carregando carteira">
       <div className="h-20 rounded-2xl bg-slate-100" />
       <div className="h-64 rounded-3xl bg-slate-200" />
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -605,7 +617,7 @@ export default function CarteiraDashboardClient() {
       {
         label: 'A receber',
         data: chart?.points.map((point) => point.open || 0) || [],
-        backgroundColor: '#d6d3d1',
+        backgroundColor: '#8293a9',
         borderRadius: 6,
         maxBarThickness: 34,
       },
@@ -675,7 +687,7 @@ export default function CarteiraDashboardClient() {
   const monthlyProfitChartOptions = useMemo<ChartOptions<'bar'>>(() => ({
     responsive: true,
     maintainAspectRatio: false,
-    font: { family: chartFont },
+    font: { family: chartFont, size: 14 },
     plugins: {
       legend: { display: false },
       tooltip: {
@@ -688,15 +700,14 @@ export default function CarteiraDashboardClient() {
       x: {
         grid: { display: false },
         border: { display: false },
-        ticks: { color: '#64748b', font: { family: chartFont, size: 11 } },
+        ticks: chartTicks(chartFont),
       },
       y: {
         beginAtZero: true,
         border: { display: false },
-        grid: { color: '#f1f5f9' },
+        grid: { color: '#c4cedb' },
         ticks: {
-          color: '#94a3b8',
-          font: { family: chartFont, size: 10 },
+          ...chartTicks(chartFont),
           callback: (value) => formatCompactCurrency(value),
         },
       },
@@ -707,7 +718,7 @@ export default function CarteiraDashboardClient() {
     responsive: true,
     maintainAspectRatio: false,
     interaction: { mode: 'index', intersect: false },
-    font: { family: chartFont },
+    font: { family: chartFont, size: 14 },
     plugins: {
       legend: { display: false },
       tooltip: {
@@ -724,15 +735,14 @@ export default function CarteiraDashboardClient() {
       x: {
         grid: { display: false },
         border: { display: false },
-        ticks: { color: '#78716c', font: { family: chartFont, size: 11, weight: 600 } },
+        ticks: chartTicks(chartFont),
       },
       y: {
         beginAtZero: true,
         border: { display: false },
-        grid: { color: 'rgba(231, 229, 228, 0.85)' },
+        grid: { color: '#c4cedb' },
         ticks: {
-          color: '#a8a29e',
-          font: { family: chartFont, size: 11, weight: 600 },
+          ...chartTicks(chartFont),
           callback: (value) => formatCompactCurrency(value),
         },
       },
@@ -743,7 +753,7 @@ export default function CarteiraDashboardClient() {
     responsive: true,
     maintainAspectRatio: false,
     interaction: { mode: 'index', intersect: false },
-    font: { family: chartFont },
+    font: { family: chartFont, size: 14 },
     plugins: {
       legend: { display: false },
       tooltip: {
@@ -764,8 +774,7 @@ export default function CarteiraDashboardClient() {
         grid: { display: false },
         border: { display: false },
         ticks: {
-          color: '#78716c',
-          font: { family: chartFont, size: 11, weight: 600 },
+          ...chartTicks(chartFont),
           autoSkip: true,
           maxTicksLimit: 8,
           maxRotation: 0,
@@ -774,10 +783,9 @@ export default function CarteiraDashboardClient() {
       y: {
         beginAtZero: true,
         border: { display: false },
-        grid: { color: 'rgba(231, 229, 228, 0.85)' },
+        grid: { color: '#c4cedb' },
         ticks: {
-          color: '#64748b',
-          font: { family: chartFont, size: 11, weight: 600 },
+          ...chartTicks(chartFont),
           callback: (value) => formatCompactCurrency(value),
         },
       },
@@ -907,7 +915,7 @@ export default function CarteiraDashboardClient() {
           <h1 className="mt-3 text-lg font-bold text-slate-900">Não foi possível abrir a Carteira</h1>
           <p className="mt-2 text-sm text-slate-500">{error || 'Tente carregar os dados novamente.'}</p>
           <button
-            className="mt-5 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800"
+            className="mt-5 rounded-xl bg-blue-600 px-4 py-2.5 text-sm font-semibold text-white transition"
             onClick={() => void fetchDashboard()}
             type="button"
           >
@@ -922,7 +930,7 @@ export default function CarteiraDashboardClient() {
   const hasEvolutionData = evolutionPoints.length > 0;
 
   return (
-    <div className="mobile-page portfolio-page mx-auto w-full max-w-[1440px] space-y-5 pb-24 lg:pb-8">
+    <div className="mobile-page portfolio-page mx-auto w-full max-w-[90rem] space-y-5 pb-24 lg:pb-8">
       <PageHeader title="Carteira" />
 
       {error ? (
@@ -935,8 +943,8 @@ export default function CarteiraDashboardClient() {
       ) : null}
 
       <section className="portfolio-balance overflow-hidden rounded-3xl border border-slate-200 bg-white">
-        <div className="grid gap-6 p-5 sm:p-7 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] lg:items-end lg:p-8">
-          <div>
+        <div className="grid grid-cols-1 gap-6 p-5 sm:p-7 xl:grid-cols-[minmax(0,1fr)_minmax(0,1.15fr)] xl:items-end lg:p-8">
+          <div className="min-w-0">
             <div className="flex items-center gap-2 text-sm font-medium text-slate-600">
               <span className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-200 bg-slate-50 text-slate-600">
                 <Landmark className="h-4 w-4" />
@@ -977,7 +985,7 @@ export default function CarteiraDashboardClient() {
 
       <FinancialAccountsPanel key={kpis.cashBalance} onMovementsChanged={() => setFinancialStatementVersion((current) => current + 1)} />
 
-      <section className="portfolio-metrics grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      <section className="portfolio-metrics grid gap-3 sm:grid-cols-2 min-[1560px]:grid-cols-4">
         <MetricCard
           icon={<BriefcaseBusiness className="h-5 w-5" />}
           label="Capital exposto"
@@ -1008,7 +1016,7 @@ export default function CarteiraDashboardClient() {
         />
       </section>
 
-      <section className="portfolio-analysis grid gap-4 lg:grid-cols-[1.2fr_.8fr]">
+      <section className="portfolio-analysis grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,.8fr)]">
         <article className="rounded-2xl border border-rose-200 bg-rose-50/60 p-4 sm:p-5">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div>
@@ -1082,7 +1090,7 @@ export default function CarteiraDashboardClient() {
           </div>
         </article>
 
-        <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 lg:col-span-2">
+        <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5 xl:col-span-2">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-bold text-slate-900">Perdas registradas</h2>
             <button
@@ -1116,7 +1124,7 @@ export default function CarteiraDashboardClient() {
         </article>
       </section>
 
-      <section className="portfolio-deadlines grid gap-3 sm:grid-cols-3">
+      <section className="portfolio-deadlines grid gap-3 xl:grid-cols-3">
         <DeadlineCard
           count={data.dailySummary.dueToday.count}
           icon={<Clock3 className="h-5 w-5" />}
@@ -1177,7 +1185,7 @@ export default function CarteiraDashboardClient() {
             />
           </div>
 
-          <div className="mt-4 h-[280px] min-w-0 sm:h-[320px]">
+          <div className="relative mt-4 h-[280px] min-w-0 sm:h-[320px]">
             {chartView === 'movement' && hasChartData ? (
               <Bar aria-label="Movimento mensal da carteira em reais" data={chartData} options={chartOptions} role="img" />
             ) : chartView === 'evolution' && hasEvolutionData ? (
@@ -1201,7 +1209,7 @@ export default function CarteiraDashboardClient() {
             <div className="mt-3 flex flex-wrap gap-4 text-xs font-medium text-slate-500">
               <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-[#4F7EF7]" />Emprestado</span>
               <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-[#4f8a70]" />Recebido</span>
-              <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-stone-300" />A receber</span>
+              <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-[#8293a9]" />A receber</span>
               <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-rose-400" />Vencido</span>
               <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-[#b45309]" />Perdido</span>
             </div>
@@ -1226,7 +1234,7 @@ export default function CarteiraDashboardClient() {
         </article>
       </section>
 
-      <section className="grid gap-4 xl:grid-cols-2">
+      <section className="grid gap-4 min-[1400px]:grid-cols-2">
         <QueuePanel
           badgeClassName="border-stone-200 bg-stone-50 text-stone-700"
           emptyIcon={<CalendarDays className="h-8 w-8 text-slate-300" />}
