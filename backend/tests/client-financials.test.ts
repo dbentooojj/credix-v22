@@ -31,11 +31,11 @@ before(async () => {
   const { paymentsRoutes } = require("../src/routes/payments.routes");
   const { reportsRoutes } = require("../src/routes/reports.routes");
   const { errorHandler } = require("../src/middleware/error-handler");
-  const { signToken } = require("../src/lib/jwt");
+  const { createSession } = require("../src/lib/jwt");
   const { env } = require("../src/config/env");
   for (const suffix of ["a", "b"]) {
     const user = await prisma.user.create({ data: { name: suffix, email: `${suffix}@financials.test`, passwordHash: "test-only" } });
-    const auth = `${env.COOKIE_NAME}=${signToken({ sub: String(user.id), email: user.email, name: user.name, role: "ADMIN" })}`;
+    const auth = `${env.COOKIE_NAME}=${(await createSession(user.id)).token}`;
     if (suffix === "a") { userId = user.id; cookie = auth; }
     else {
       otherCookie = auth;

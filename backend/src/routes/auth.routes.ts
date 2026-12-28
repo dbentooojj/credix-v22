@@ -1,7 +1,7 @@
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { env } from "../config/env";
-import { signToken } from "../lib/jwt";
+import { createSession, idleDeadline, sessionId } from "../lib/jwt";
 import { prisma } from "../lib/prisma";
 import { requireAuthApi } from "../middleware/auth";
 import { createLoginRateLimiter } from "../middleware/login-rate-limit";
@@ -13,14 +13,6 @@ import {
 const router = Router();
 
 const cookieOptions = {
-  httpOnly: true,
-  sameSite: "lax" as const,
-  secure: env.COOKIE_SECURE,
-  path: "/",
-  maxAge: 7 * 24 * 60 * 60 * 1000,
-};
-
-const clearCookieOptions = {
   httpOnly: true,
   sameSite: "lax" as const,
   secure: env.COOKIE_SECURE,
@@ -43,14 +35,8 @@ router.post("/auth/login", createLoginRateLimiter(), async (req, res) => {
     return res.status(401).json({ message: "E-mail ou senha invalidos" });
   }
 
-  const token = signToken({
-    sub: String(user.id),
-    name: user.name,
-    email: user.email,
-    role: user.role,
-  });
-
-  res.cookie(env.COOKIE_NAME, token, cookieOptions);
+  const { token, expiresAt } = await createSession(user.id);
+  res.cookie(env.COOKIE_NAME, token, { ...cookieOptions, expires: expiresAt });
 
   return res.json({
     message: "Login realizado com sucesso",
@@ -63,13 +49,30 @@ router.post("/auth/login", createLoginRateLimiter(), async (req, res) => {
   });
 });
 
-router.post("/auth/logout", (_req, res) => {
-  res.clearCookie(env.COOKIE_NAME, clearCookieOptions);
+router.post("/auth/logout", async (req, res) => {
+  const id = sessionId(req.cookies?.[env.COOKIE_NAME]);
+  if (id) await prisma.authSession.deleteMany({ where: { id } });
+  res.clearCookie(env.COOKIE_NAME, cookieOptions);
   return res.json({ message: "Logout realizado" });
 });
 
 router.get("/auth/me", requireAuthApi, (req, res) => {
-  return res.json({ user: req.user });
+  const { idleExpiresAt, expiresAt } = req.session!;
+  return res.json({ user: req.user, idleExpiresAt, expiresAt, now: new Date() });
+});
+
+router.post("/auth/activity", requireAuthApi, async (req, res) => {
+  if (req.get("X-Credix-Activity") !== "1") return res.sendStatus(400);
+  const { id, expiresAt } = req.session!;
+  const now = new Date();
+  const idleExpiresAt = idleDeadline(now, expiresAt);
+  // Never revive an expired or revoked session, even if logout raced this request.
+  const result = await prisma.authSession.updateMany({
+    where: { id, idleExpiresAt: { gt: now }, expiresAt: { gt: now } },
+    data: { idleExpiresAt },
+  });
+  if (!result.count) return res.sendStatus(401);
+  return res.json({ user: req.user, idleExpiresAt, expiresAt, now });
 });
 
 router.patch("/auth/profile", requireAuthApi, async (req, res) => {
@@ -100,14 +103,6 @@ router.patch("/auth/profile", requireAuthApi, async (req, res) => {
       email: normalizedEmail,
     },
   });
-
-  const token = signToken({
-    sub: String(updatedUser.id),
-    name: updatedUser.name,
-    email: updatedUser.email,
-    role: updatedUser.role,
-  });
-  res.cookie(env.COOKIE_NAME, token, cookieOptions);
 
   return res.json({
     message: "Perfil atualizado com sucesso",

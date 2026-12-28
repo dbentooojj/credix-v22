@@ -1,9 +1,10 @@
-﻿import type { AppJwtPayload } from "../../lib/jwt";
+﻿import type { SessionUser } from "../../lib/jwt";
 
 declare global {
   namespace Express {
     interface Request {
-      user?: AppJwtPayload;
+      user?: SessionUser;
+      session?: import("@prisma/client").AuthSession;
     }
   }
 }

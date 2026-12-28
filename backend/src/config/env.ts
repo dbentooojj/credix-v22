@@ -17,8 +17,8 @@ const envSchema = z.object({
   TRUST_PROXY_HOPS: z.coerce.number().int().min(0).max(5).default(0),
   DATABASE_URL: z.string().min(1),
   JWT_SECRET: z.string().min(16),
-  JWT_EXPIRES_IN: z.string().default("7d"),
-  SESSION_IDLE_MINUTES: z.coerce.number().int().min(1).max(1440).default(30),
+  JWT_EXPIRES_IN: z.string().default("8h"),
+  SESSION_IDLE_MINUTES: z.coerce.number().int().min(1).max(1440).default(5).transform(value => Math.min(value, 5)),
   COOKIE_NAME: z.string().default("credix_token"),
   COOKIE_SECURE: z
     .string()

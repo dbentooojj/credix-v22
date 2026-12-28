@@ -1,19 +1,22 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "../src/lib/prisma";
 import { env } from "../src/config/env";
-import { signToken } from "../src/lib/jwt";
+import { createSession } from "../src/lib/jwt";
 import { DEFAULT_TIME_ZONE, getIsoTodayInTimeZone } from "../src/lib/date-time";
 
 if (!env.DATABASE_URL.includes("/credix_mfa_validation?")) throw new Error("Run only against credix_mfa_validation copy");
 const base = process.env.MFA_TEST_BASE_URL || "http://credix-mfa-validation-api:4000";
-const prisma = new PrismaClient();
 async function main() {
 const users = await prisma.user.findMany({ orderBy: { id: "asc" } });
 assert.ok(users.length >= 2, "representative copy needs multiple users");
-const cookie = (user: typeof users[number]) => `${env.COOKIE_NAME}=${signToken({ sub: String(user.id), email: user.email, name: user.name, role: user.role })}`;
+const cookies = new Map<number, string>();
+const cookie = async (user: typeof users[number]) => {
+  if (!cookies.has(user.id)) cookies.set(user.id, `${env.COOKIE_NAME}=${(await createSession(user.id)).token}`);
+  return cookies.get(user.id)!;
+};
 const call = async (user: typeof users[number], path: string, method = "GET", body?: object) => {
-  const response = await fetch(`${base}${path}`, { method, headers: { Cookie: cookie(user), ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
+  const response = await fetch(`${base}${path}`, { method, headers: { Cookie: await cookie(user), ...(body ? { "Content-Type": "application/json" } : {}) }, body: body ? JSON.stringify(body) : undefined });
   return { status: response.status, body: await response.json().catch(() => null) };
 };
 try {
@@ -138,7 +141,7 @@ try {
   assert.equal((await call(user, "/api/financial-accounts")).body.data.find((row: { id: number }) => row.id === otherId).archived, true);
   const newUser = await prisma.user.create({ data: { name: "Validação de conta", email: `mfa-${randomUUID()}@test.invalid`, passwordHash: "test-only" } });
   assert.equal(await prisma.financialAccount.count({ where: { ownerUserId: newUser.id, isOriginal: true } }), 1);
-  const exportResponse = await fetch(`${base}/api/reports/finance/export.csv`, { headers: { Cookie: cookie(user) } });
+  const exportResponse = await fetch(`${base}/api/reports/finance/export.csv`, { headers: { Cookie: await cookie(user) } });
   assert.equal(exportResponse.status, 200);
   assert.match(await exportResponse.text(), /"conta_id","conta"/);
   console.log("financial accounts integration: passed");

@@ -68,13 +68,13 @@ before(async () => {
   const { paymentsRoutes } = require("../src/routes/payments.routes") as typeof import("../src/routes/payments.routes");
   const { loansRoutes } = require("../src/routes/loans.routes") as typeof import("../src/routes/loans.routes");
   const { errorHandler } = require("../src/middleware/error-handler") as typeof import("../src/middleware/error-handler");
-  const { signToken } = require("../src/lib/jwt") as typeof import("../src/lib/jwt");
+  const { createSession } = require("../src/lib/jwt") as typeof import("../src/lib/jwt");
   const { env } = require("../src/config/env") as typeof import("../src/config/env");
 
   const user = await prisma.user.create({
     data: { name: "Payment test", email: "payment-status@test.invalid", passwordHash: "test-only" },
   });
-  cookie = `${env.COOKIE_NAME}=${signToken({ sub: String(user.id), email: user.email, name: user.name, role: "ADMIN" })}`;
+  cookie = `${env.COOKIE_NAME}=${(await createSession(user.id)).token}`;
   financialAccountId = (await prisma.financialAccount.findFirstOrThrow({ where: { ownerUserId: user.id, isOriginal: true } })).id;
   await prisma.financeTransaction.create({ data: { ownerUserId: user.id, financialAccountId, type: "INCOME", amount: 200, category: "Ajuste de caixa", date: new Date("2099-01-01"), description: "Capital de teste", status: "COMPLETED" } });
   const client = await prisma.client.create({ data: { ownerUserId: user.id, name: "Client", phone: "11999999999" } });

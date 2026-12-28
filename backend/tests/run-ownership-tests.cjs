@@ -37,6 +37,7 @@ async function main() {
     console.log("Banco temporario preparado; dados da aplicacao preservados.");
     const result = spawnSync(process.execPath, [
       require.resolve("tsx/cli"), "--test", path.join(__dirname, "installment-ownership.test.ts"),
+      path.join(__dirname, "auth-session.test.ts"),
     ], {
       env: { ...process.env, TEST_DATABASE_URL: testUrl.toString() },
       stdio: "inherit",

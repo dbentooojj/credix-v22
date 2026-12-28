@@ -37,13 +37,13 @@ before(async () => {
   ({ prisma } = require("../src/lib/prisma") as typeof import("../src/lib/prisma"));
   const { paymentsRoutes } = require("../src/routes/payments.routes") as typeof import("../src/routes/payments.routes");
   const { errorHandler } = require("../src/middleware/error-handler") as typeof import("../src/middleware/error-handler");
-  const { signToken } = require("../src/lib/jwt") as typeof import("../src/lib/jwt");
+  const { createSession } = require("../src/lib/jwt") as typeof import("../src/lib/jwt");
   const { env } = require("../src/config/env") as typeof import("../src/config/env");
 
   const user = await prisma.user.create({
     data: { name: "Payment test", email: "payment-amount@test.invalid", passwordHash: "test-only" },
   });
-  cookie = `${env.COOKIE_NAME}=${signToken({ sub: String(user.id), email: user.email, name: user.name, role: "ADMIN" })}`;
+  cookie = `${env.COOKIE_NAME}=${(await createSession(user.id)).token}`;
   financialAccountId = (await prisma.financialAccount.findFirstOrThrow({ where: { ownerUserId: user.id, isOriginal: true } })).id;
   const client = await prisma.client.create({ data: { ownerUserId: user.id, name: "Client", phone: "11999999999" } });
   const loan = await prisma.loan.create({

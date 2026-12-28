@@ -92,6 +92,18 @@ model User {
   financeCategories   FinanceCategory[]
   financeTransactions FinanceTransaction[]
   financialAccounts FinancialAccount[]
+  sessions AuthSession[]
+}
+
+model AuthSession {
+  id            String   @id @default(uuid())
+  userId        Int
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  idleExpiresAt DateTime
+  expiresAt     DateTime
+
+  @@index([userId])
+  @@index([idleExpiresAt])
 }
 
 model FinancialAccount {

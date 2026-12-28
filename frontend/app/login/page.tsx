@@ -1,16 +1,25 @@
 "use client";
 
-import { useState } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useState } from "react";
 import { Eye, EyeOff, Lock, Mail } from "lucide-react";
 
 export default function LoginPage() {
-  const router = useRouter();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    // Clean up data left by older versions. Authentication now uses the server only.
+    try {
+      for (const key of ["currentUser", "isLoggedIn", "rememberMe", "credix:last-activity-at"]) {
+        localStorage.removeItem(key);
+      }
+    } catch {
+      // Storage may be disabled by the browser.
+    }
+  }, []);
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
@@ -31,13 +40,7 @@ export default function LoginPage() {
         throw new Error(payload?.message || "E-mail ou senha inválidos.");
       }
 
-      localStorage.setItem("isLoggedIn", "true");
-      localStorage.setItem("currentUser", JSON.stringify(payload.user || {}));
-      localStorage.setItem("rememberMe", "false");
-      localStorage.setItem("credix:last-activity-at", String(Date.now()));
-      localStorage.removeItem("credix:force-logout-at");
-
-      router.push("/app");
+      window.location.replace("/app/carteira");
     } catch (error: unknown) {
       setErrorMsg(error instanceof Error ? error.message : "Falha ao realizar login.");
     } finally {

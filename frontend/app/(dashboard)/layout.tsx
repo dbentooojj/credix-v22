@@ -2,11 +2,13 @@
 
 import { ReactNode, useState } from "react";
 import { CashAdjustmentModalProvider } from "../components/CashAdjustmentModalProvider";
+import { useSession } from "../components/useSession";
 import { Header } from "../components/Header";
 import { Sidebar } from "../components/Sidebar";
 import { ToastProvider } from "../components/ToastProvider";
 
 export default function AppLayout({ children }: { children: ReactNode }) {
+  const { user, locked, failed } = useSession();
   const [isSidebarOpen, setIsSidebarOpen] = useState(false);
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
 
@@ -20,26 +22,36 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   }
 
   return (
-    <div className="dashboard-theme reading-theme min-h-screen">
-      <Header isOpen={isSidebarOpen} onMenuClick={handleMenuClick} />
-
-      <div className="relative flex pt-16 sm:pt-20">
-        <Sidebar
-          isCollapsed={isSidebarCollapsed}
-          isOpen={isSidebarOpen}
-          onClose={() => setIsSidebarOpen(false)}
-        />
-
-        <main
-          className={`mobile-main min-w-0 flex-1 w-full p-3 pb-24 transition-all duration-300 ease-out sm:p-5 lg:p-6 lg:pb-8 xl:p-8 ${
-            isSidebarCollapsed ? "lg:ml-0" : "lg:ml-[272px]"
-          }`}
-        >
-          <ToastProvider>
-            <CashAdjustmentModalProvider>{children}</CashAdjustmentModalProvider>
-          </ToastProvider>
+    <>
+      {locked && (
+        <main className="grid min-h-screen place-content-center gap-4 text-center" role="status">
+          {failed ? "Não foi possível verificar a sessão." : "Verificando sessão…"}
+          {failed && <button onClick={() => window.location.reload()}>Tentar novamente</button>}
         </main>
-      </div>
-    </div>
+      )}
+      {user && (
+        <div hidden={locked} className="dashboard-theme reading-theme min-h-screen">
+          <Header userName={user.name} isOpen={isSidebarOpen} onMenuClick={handleMenuClick} />
+
+          <div className="relative flex pt-16 sm:pt-20">
+            <Sidebar
+              isCollapsed={isSidebarCollapsed}
+              isOpen={isSidebarOpen}
+              onClose={() => setIsSidebarOpen(false)}
+            />
+
+            <main
+              className={`mobile-main min-w-0 flex-1 w-full p-3 pb-24 transition-all duration-300 ease-out sm:p-5 lg:p-6 lg:pb-8 xl:p-8 ${
+                isSidebarCollapsed ? "lg:ml-0" : "lg:ml-[272px]"
+              }`}
+            >
+              <ToastProvider>
+                <CashAdjustmentModalProvider>{children}</CashAdjustmentModalProvider>
+              </ToastProvider>
+            </main>
+          </div>
+        </div>
+      )}
+    </>
   );
 }

@@ -47,7 +47,7 @@ before(async () => {
   ({ prisma } = require("../src/lib/prisma") as typeof import("../src/lib/prisma"));
   const { tablesRoutes } = require("../src/routes/tables.routes") as typeof import("../src/routes/tables.routes");
   const { errorHandler } = require("../src/middleware/error-handler") as typeof import("../src/middleware/error-handler");
-  const { signToken } = require("../src/lib/jwt") as typeof import("../src/lib/jwt");
+  const { createSession } = require("../src/lib/jwt") as typeof import("../src/lib/jwt");
   const { env } = require("../src/config/env") as typeof import("../src/config/env");
   const clients: number[] = [];
   const loans: number[] = [];
@@ -58,7 +58,7 @@ before(async () => {
       data: { name: `Test ${suffix}`, email: `ownership-${suffix}@test.invalid`, passwordHash: "not-a-login-password" },
     });
     userIds.push(user.id);
-    cookies.push(`${env.COOKIE_NAME}=${signToken({ sub: String(user.id), email: user.email, name: user.name, role: "ADMIN" })}`);
+    cookies.push(`${env.COOKIE_NAME}=${(await createSession(user.id)).token}`);
     const client = await prisma.client.create({ data: { ownerUserId: user.id, name: `Client ${suffix}`, phone: "11999999999" } });
     clients.push(client.id);
     const loan = await prisma.loan.create({

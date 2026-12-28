@@ -1,54 +1,25 @@
-﻿import type { NextFunction, Request, Response } from "express";
+import type { NextFunction, Request, Response } from "express";
 import { env } from "../config/env";
-import { verifyToken } from "../lib/jwt";
+import { sessionId } from "../lib/jwt";
+import { prisma } from "../lib/prisma";
 
-function readToken(req: Request): string | null {
-  const raw = req.cookies?.[env.COOKIE_NAME];
-  if (!raw || typeof raw !== "string") {
-    return null;
-  }
-  return raw;
-}
+export async function requireAuthApi(req: Request, res: Response, next: NextFunction) {
+  res.set("Cache-Control", "no-store");
+  const id = sessionId(req.cookies?.[env.COOKIE_NAME]);
+  if (!id) return res.status(401).json({ message: "Nao autenticado" });
 
-export function optionalAuth(req: Request, _res: Response, next: NextFunction) {
-  const token = readToken(req);
-  if (!token) {
-    return next();
-  }
-
-  try {
-    req.user = verifyToken(token);
-  } catch {
-    // Cookie invalido, segue sem usuario
-  }
-
-  return next();
-}
-
-export function requireAuthApi(req: Request, res: Response, next: NextFunction) {
-  const token = readToken(req);
-  if (!token) {
-    return res.status(401).json({ message: "Nao autenticado" });
-  }
-
-  try {
-    req.user = verifyToken(token);
-    return next();
-  } catch {
+  // Reading data, including background fetches, never extends a session.
+  const record = await prisma.authSession.findUnique({
+    where: { id },
+    include: { user: { select: { name: true, email: true, role: true } } },
+  });
+  const now = new Date();
+  if (!record || record.idleExpiresAt <= now || record.expiresAt <= now) {
     return res.status(401).json({ message: "Sessao invalida ou expirada" });
   }
-}
 
-export function requireAuthPage(req: Request, res: Response, next: NextFunction) {
-  const token = readToken(req);
-  if (!token) {
-    return res.redirect("/login");
-  }
-
-  try {
-    req.user = verifyToken(token);
-    return next();
-  } catch {
-    return res.redirect("/login");
-  }
+  const { user, ...session } = record;
+  req.user = { sub: String(session.userId), ...user };
+  req.session = session;
+  return next();
 }

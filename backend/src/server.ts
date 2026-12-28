@@ -8,7 +8,6 @@ import { env } from "./config/env";
 import { startDueTodayEmailJob } from "./jobs/due-today-email.job";
 import { startWeeklyBackupEmailJob } from "./jobs/weekly-backup-email.job";
 import { errorHandler } from "./middleware/error-handler";
-import { optionalAuth } from "./middleware/auth";
 import { authRoutes } from "./routes/auth.routes";
 import { dashboardRoutes } from "./routes/dashboard.routes";
 import { financeRoutes } from "./routes/finance.routes";
@@ -30,12 +29,7 @@ app.use(morgan(env.NODE_ENV === "production" ? "combined" : "dev"));
 app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: true }));
 app.use(cookieParser());
-app.use(optionalAuth);
 app.use(express.static(path.join(process.cwd(), "src", "public")));
-app.use((_req, res, next) => {
-  res.locals.sessionIdleMinutes = env.SESSION_IDLE_MINUTES;
-  next();
-});
 
 app.get("/health", (_req, res) => {
   res.status(200).json({ status: "ok", timestamp: new Date().toISOString() });

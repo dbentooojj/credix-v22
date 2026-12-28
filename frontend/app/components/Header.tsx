@@ -1,38 +1,24 @@
 "use client";
 
-import { useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { LogOut, Menu, X } from "lucide-react";
 import { BrandWordmark } from "./BrandWordmark";
 
-export function Header({ isOpen, onMenuClick }: { isOpen?: boolean; onMenuClick: () => void }) {
-  const [userName, setUserName] = useState("Carregando...");
-  const router = useRouter();
-
-  useEffect(() => {
-    const userStr = localStorage.getItem("currentUser");
-    if (!userStr) return;
-
-    try {
-      const user = JSON.parse(userStr);
-      setUserName(user.name || user.full_name || "Administrador");
-    } catch {}
-  }, []);
-
+export function Header({ userName, isOpen, onMenuClick }: { userName: string; isOpen?: boolean; onMenuClick: () => void }) {
   async function handleLogout() {
     try {
-      await fetch("/auth/logout", {
-        method: "POST",
-        credentials: "include",
-      });
+      const response = await fetch("/auth/logout", { method: "POST" });
+      if (!response.ok) throw new Error();
     } catch {
-      // Ignora e limpa local de qualquer forma.
+      window.alert("Não foi possível confirmar a saída. Verifique sua conexão e tente novamente.");
+      return;
     }
-
-    localStorage.removeItem("isLoggedIn");
-    localStorage.removeItem("currentUser");
-    router.push("/login");
+    try {
+      localStorage.setItem("credix:force-logout-at", String(Date.now()));
+    } catch {
+      // The server has already revoked the session even if storage is blocked.
+    }
+    window.location.replace("/login");
   }
 
   return (
