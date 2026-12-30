@@ -36,6 +36,7 @@ async function pay(amount: number, idempotencyKey = randomUUID()) {
 before(async () => {
   ({ prisma } = require("../src/lib/prisma") as typeof import("../src/lib/prisma"));
   const { paymentsRoutes } = require("../src/routes/payments.routes") as typeof import("../src/routes/payments.routes");
+  const { dashboardRoutes } = require("../src/routes/dashboard.routes") as typeof import("../src/routes/dashboard.routes");
   const { errorHandler } = require("../src/middleware/error-handler") as typeof import("../src/middleware/error-handler");
   const { createSession } = require("../src/lib/jwt") as typeof import("../src/lib/jwt");
   const { env } = require("../src/config/env") as typeof import("../src/config/env");
@@ -66,6 +67,7 @@ before(async () => {
   app.use(express.json());
   app.use(cookieParser());
   app.use("/api/payments", paymentsRoutes);
+  app.use("/api/dashboard", dashboardRoutes);
   app.use(errorHandler);
   server = await new Promise<Server>((resolve) => {
     const listener = app.listen(0, "127.0.0.1", () => resolve(listener));
@@ -274,6 +276,86 @@ test("divide o acréscimo entre empréstimos do mesmo cliente e registra um rece
 test("divide centavos restantes de forma estável", () => {
   const { splitExtraCents } = require("../src/lib/bulk-payment") as typeof import("../src/lib/bulk-payment");
   assert.deepEqual([...splitExtraCents(100001, [4, 2, 3, 1])], [[1, 25001], [2, 25000], [3, 25000], [4, 25000]]);
+});
+
+async function createBulkPair(due: string) {
+  const { ownerUserId, clientId } = await prisma.loan.findUniqueOrThrow({ where: { id: loanId } });
+  const dueDate = new Date(due);
+  const ids: number[] = [];
+  // Cria o contrato mais recente primeiro para testar a prioridade pela data de início.
+  for (const [amount, days] of [[500, 30], [1000, 32]]) {
+    const loan = await prisma.loan.create({ data: {
+      ownerUserId, clientId, principalAmount: amount, totalAmount: amount, interestRate: 0,
+      installmentsCount: 1, startDate: new Date(addDays(due, -days)), firstDueDate: dueDate, dueDate,
+      installments: { create: { ownerUserId, clientId, installmentNumber: 1, amount, dueDate } },
+    }, include: { installments: true } });
+    ids.push(loan.installments[0].id);
+  }
+  return ids;
+}
+
+function receiveBulk(installmentIds: number[], amount: number, idempotencyKey = randomUUID(), extraAmount = 0) {
+  return fetch(`${baseUrl}/api/payments/bulk`, {
+    method: "POST", headers: { cookie, "content-type": "application/json" },
+    body: JSON.stringify({ installmentIds, amount, financialAccountId, extraAmount, paymentDate: todayIso, method: "PIX", idempotencyKey }),
+  });
+}
+
+test("recebe 1.200 de 1.500 pelo contrato mais antigo e mantém apenas 300 em atraso até a quitação", async () => {
+  const ids = await createBulkPair(addDays(todayIso, -1));
+  const key = randomUUID();
+  const response = await receiveBulk(ids, 1200, key);
+  assert.equal(response.status, 201);
+  assert.equal((await receiveBulk([...ids].reverse(), 1200, key)).status, 201);
+  const rows = await prisma.installment.findMany({
+    where: { id: { in: ids } }, include: { payments: true, loan: true }, orderBy: { loan: { startDate: "asc" } },
+  });
+  assert.deepEqual(rows.map((row) => row.payments.map((payment) => Number(payment.amount))), [[1000], [200]]);
+  assert.deepEqual(rows.map((row) => row.status), ["PAGO", "ATRASADO"]);
+  assert.deepEqual(rows.map((row) => row.loan.status), ["QUITADO", "ATRASADO"]);
+  assert.equal(rows[1].paymentDate, null);
+  const entries = await prisma.financeTransaction.findMany({ where: { requestKey: { startsWith: key } }, orderBy: { amount: "desc" } });
+  assert.deepEqual(entries.map((entry) => Number(entry.amount)), [1000, 200]);
+  const overdue = async () => {
+    const dashboard = await fetch(`${baseUrl}/api/dashboard`, { headers: { cookie } });
+    assert.equal(dashboard.status, 200);
+    return (await dashboard.json()).overduePayments.filter((item: { installmentId: number }) => ids.includes(item.installmentId));
+  };
+  const pending = await overdue();
+  assert.equal(pending.length, 1);
+  assert.equal(pending[0].installmentId, ids[0]);
+  assert.equal(pending[0].amount, 300);
+  assert.equal((await receiveBulk([ids[0]], 300)).status, 201);
+  assert.deepEqual(await overdue(), []);
+});
+
+test("lote parcial preserva parcelas não atingidas, valida o saldo e permite completar os centavos", async () => {
+  const ids = await createBulkPair(addDays(todayIso, 3));
+  for (const value of [0, -1, 0.000000001, 0.001, 1500.01]) {
+    assert.equal((await receiveBulk(ids, value)).status, 400);
+  }
+  assert.equal((await receiveBulk(ids, 1200, randomUUID(), 10)).status, 400);
+  const key = randomUUID();
+  const responses = await Promise.all([receiveBulk(ids, 999.99, key), receiveBulk(ids, 999.99, key)]);
+  assert.deepEqual(responses.map((response) => response.status), [201, 201]);
+  assert.equal((await receiveBulk(ids, 999, key)).status, 409);
+  assert.equal((await receiveBulk([ids[1]], 999.99, key)).status, 409);
+  const payments = await prisma.payment.findMany({ where: { installmentId: { in: ids } } });
+  assert.deepEqual(payments.map((payment) => [payment.installmentId, Number(payment.amount)]), [[ids[1], 999.99]]);
+  const partial = await prisma.installment.findUniqueOrThrow({ where: { id: ids[1] } });
+  assert.equal(partial.status, "PENDENTE");
+  assert.equal(partial.paymentDate, null);
+  assert.equal((await receiveBulk(ids, 500.02)).status, 400);
+  assert.equal((await receiveBulk(ids, 500.01)).status, 201);
+  assert.equal(await prisma.installment.count({ where: { id: { in: ids }, status: "PAGO" } }), 2);
+  await prisma.financeTransaction.create({ data: {
+    ownerUserId: partial.ownerUserId, financialAccountId, amount: 1500, type: "INCOME", status: "COMPLETED",
+    date: new Date(todayIso), category: "Ajuste de caixa", description: "Saldo para estorno",
+  } });
+  const revert = await fetch(`${baseUrl}/api/payments/installments/${ids[1]}/revert`, { method: "POST", headers: { cookie } });
+  assert.equal(revert.status, 200, await revert.text());
+  assert.equal((await receiveBulk(ids, 999.99, key)).status, 409);
+  assert.equal(await prisma.payment.count({ where: { installmentId: ids[1] } }), 0);
 });
 
 test("recusa lotes acima do limite e desfaz o lote se uma parcela já estiver paga", async () => {

@@ -28,6 +28,7 @@ export const createBulkPaymentSchema = z.object({
   financialAccountId: z.coerce.number().int().positive(),
   installmentIds: z.array(z.coerce.number().int().positive()).min(1).max(30)
     .refine((ids) => new Set(ids).size === ids.length, "Selecione cada parcela apenas uma vez."),
+  amount: createPaymentSchema.shape.amount.optional(),
   extraAmount: extraAmountSchema,
   paymentDate: createPaymentSchema.shape.paymentDate,
   method: z.string().transform(normalizeMethodInput).pipe(paymentMethodSchema),

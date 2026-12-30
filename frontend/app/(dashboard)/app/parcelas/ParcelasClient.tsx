@@ -238,6 +238,7 @@ export function ParcelasClient() {
       return;
     }
     setBulkKey(crypto.randomUUID());
+    setPayAmount(formatCurrencyInputFromNumber(selectedBalance));
     setBulkAddInterest(false);
     setBulkExtra("");
     setFinancialAccountId(null);
@@ -253,8 +254,11 @@ export function ParcelasClient() {
       toast.error("Selecione até 30 parcelas por recebimento.", "Limite de parcelas");
       return;
     }
-    const extra = bulkAddInterest && bulkExtra.trim() ? parseCurrencyInput(bulkExtra) : 0;
-    if (selectedRows.length < 1 || !financialAccountId || !payDate || !Number.isFinite(extra) || (bulkAddInterest && extra <= 0)) {
+    if (!bulkAmountValid) {
+      toast.error(`Informe um valor entre R$ 0,01 e ${formatCurrency(selectedBalance)}.`, "Valor inválido");
+      return;
+    }
+    if (selectedRows.length < 1 || !financialAccountId || !payDate || !bulkExtraValid) {
       toast.error("Selecione as parcelas e informe uma conta e um acréscimo válido.", "Dados incompletos");
       return;
     }
@@ -270,7 +274,8 @@ export function ParcelasClient() {
         body: JSON.stringify({
           installmentIds: selectedRows.map((row) => Number(row.id)),
           financialAccountId,
-          extraAmount: extra,
+          amount: bulkReceived,
+          extraAmount: bulkExtraValue,
           idempotencyKey: bulkKey,
           paymentDate: payDate,
           method: payMethod,
@@ -281,6 +286,10 @@ export function ParcelasClient() {
       setShowBulkModal(false);
       setSelectedIds([]);
       await fetchData();
+      if (bulkPartial) {
+        toast.success(`Restam ${formatCurrency(selectedBalance - bulkReceived)} em aberto.`, "Pagamento parcial registrado");
+        return;
+      }
       toast.success(bulkAddInterest
         ? "As parcelas foram quitadas e os juros foram distribuídos entre elas."
         : "As parcelas selecionadas foram quitadas.", "Pagamento registrado");
@@ -531,7 +540,12 @@ export function ParcelasClient() {
     && selectedFilteredCount === filteredSelectableIds.length;
   const selectedBalance = selectedRows.reduce((sum, item) => sum + Math.round(item.outstandingAmount * 100), 0) / 100;
   const bulkExtraValue = bulkAddInterest && bulkExtra.trim() ? parseCurrencyInput(bulkExtra) : 0;
-  const bulkExtraValid = !bulkAddInterest || (Number.isFinite(bulkExtraValue) && bulkExtraValue > 0);
+  const bulkAmountValid = isPaymentAmountWithinBalance(payAmount, selectedBalance);
+  const bulkPartial = bulkAmountValid && parseCurrencyInput(payAmount) < selectedBalance;
+  const bulkExtraValid = !bulkAddInterest || (!bulkPartial && Number.isFinite(bulkExtraValue) && bulkExtraValue > 0);
+  const bulkReceived = bulkAddInterest
+    ? (Math.round(selectedBalance * 100) + Math.round(bulkExtraValue * 100)) / 100
+    : parseCurrencyInput(payAmount);
 
   const totalPages = Math.max(1, Math.ceil(filtered.length / pageSize));
   const currentPageSafe = Math.min(Math.max(1, page), totalPages);
@@ -919,21 +933,35 @@ export function ParcelasClient() {
         subtitle={selectedRows.length ? `${selectedRows[0].debtor?.name || "Cliente"} · ${selectedRows.length} parcelas · vencimento ${formatDate(selectedRows[0].dueDate)}` : ""}
         footer={<><ModalBtnGhost onClick={() => setShowBulkModal(false)} disabled={actionLoading}>Cancelar</ModalBtnGhost>
           <ModalBtnPrimary variant="emerald" onClick={handleBulkPay}
-            disabled={actionLoading || selectedRows.length < 1 || selectedRows.length > 30 || !financialAccountId || !bulkExtraValid}>
+            disabled={actionLoading || selectedRows.length < 1 || selectedRows.length > 30 || !financialAccountId || !bulkAmountValid || !bulkExtraValid}>
             {actionLoading ? "Salvando..." : "Confirmar"}
           </ModalBtnPrimary></>}
       >
         <div className="space-y-4">
-          <ModalBalance
-            label="Total a receber"
-            value={formatCurrency(selectedBalance + (Number.isFinite(bulkExtraValue) ? bulkExtraValue : 0))}
-            heading={<div className="space-y-1 text-sm">
-              <div className="flex justify-between gap-3"><span>Total das parcelas</span><strong>{formatCurrency(selectedBalance)}</strong></div>
-              {bulkAddInterest && <div className="flex justify-between gap-3"><span>Juros</span><strong>{formatCurrency(Number.isFinite(bulkExtraValue) ? bulkExtraValue : 0)}</strong></div>}
-            </div>}
-          />
-          <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-200">
-            <input type="checkbox" checked={bulkAddInterest} onChange={(event) => {
+          <div className="flex justify-between gap-3 text-sm"><span>Total das parcelas</span><strong>{formatCurrency(selectedBalance)}</strong></div>
+          <ModalField label="Valor recebido (R$)">
+            <input
+              className={`${modalInputClass} aria-[invalid=true]:border-red-400`}
+              aria-invalid={Boolean(payAmount) && !bulkAmountValid}
+              inputMode="decimal" maxLength={24} placeholder="0,00" type="text"
+              value={bulkAddInterest ? formatCurrencyInputFromNumber(bulkReceived) : payAmount}
+              readOnly={bulkAddInterest}
+              onFocus={(event) => event.target.select()}
+              onChange={(event) => setPayAmount(formatCurrencyInput(event.target.value))}
+            />
+            {payAmount && !bulkAmountValid && (
+              <span className="mt-1.5 block text-xs font-medium text-red-600">
+                Informe um valor entre R$ 0,01 e {formatCurrency(selectedBalance)}.
+              </span>
+            )}
+            {bulkPartial && (
+              <span className="mt-1.5 block text-sm text-slate-600">
+                Saldo restante de {formatCurrency(selectedBalance - bulkReceived)}. O empréstimo mais antigo recebe primeiro.
+              </span>
+            )}
+          </ModalField>
+          <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-slate-200 has-[:disabled]:opacity-50">
+            <input type="checkbox" checked={bulkAddInterest} disabled={bulkPartial || !bulkAmountValid} onChange={(event) => {
               setBulkAddInterest(event.target.checked);
               if (!event.target.checked) setBulkExtra("");
             }} className="h-4 w-4 accent-blue-600" />

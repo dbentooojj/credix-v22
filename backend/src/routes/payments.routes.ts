@@ -151,15 +151,22 @@ router.post("/bulk", async (req, res) => {
   const sortedIds = [...payload.installmentIds].sort((left, right) => left - right);
   const extraCents = Math.round(payload.extraAmount * 100);
   const feeById = splitExtraCents(extraCents, sortedIds);
-  const keys = sortedIds.map((id) => `${payload.idempotencyKey}:${id}`);
+  const receivedCents = payload.amount === undefined ? undefined : Math.round(payload.amount * 100);
+  const prefix = `${payload.idempotencyKey}:`;
+  // Um pagamento parcial pode acabar antes da última parcela selecionada.
+  const batchKey = receivedCents === undefined ? prefix : `${prefix}${sortedIds.join(",")}:${receivedCents}:${extraCents}:`;
 
   const persist = () => prisma.$transaction(async (tx) => {
     await lockFinancialOwner(tx, userId);
-    const repeated = await tx.payment.findMany({ where: { requestKey: { in: keys } } });
+    const repeated = await tx.payment.findMany({ where: { requestKey: { startsWith: prefix } }, orderBy: { id: "asc" } });
     if (repeated.length) {
-      const valid = repeated.length === sortedIds.length && repeated.every((payment) => (
+      const sameAmount = receivedCents === undefined
+        ? repeated.length === sortedIds.length
+        : repeated.reduce((sum, payment) => sum + Math.round(Number(payment.amount) * 100), 0) === receivedCents;
+      const valid = sameAmount && repeated.every((payment) => (
         payment.ownerUserId === userId
         && payment.installmentId !== null
+        && payment.requestKey === `${batchKey}${payment.installmentId}`
         && sortedIds.includes(payment.installmentId)
         && Number(payment.lateFeeAmount) === (feeById.get(payment.installmentId) ?? 0) / 100
         && payment.financialAccountId === payload.financialAccountId
@@ -169,13 +176,14 @@ router.post("/bulk", async (req, res) => {
       if (!valid) throw new AppError("Chave de pagamento já utilizada.", 409);
       return repeated.map((payment) => payment.id);
     }
-    if (await tx.financeTransaction.count({ where: { requestKey: { in: keys } } })) {
+    if (await tx.financeTransaction.count({ where: { requestKey: { startsWith: prefix } } })) {
       throw new AppError("Pagamento desta chave já foi estornado.", 409);
     }
 
     await requireActiveAccount(tx, userId, payload.financialAccountId);
     const installments = await tx.installment.findMany({
       where: { id: { in: sortedIds }, ownerUserId: userId },
+      orderBy: [{ loan: { startDate: "asc" } }, { loanId: "asc" }, { installmentNumber: "asc" }, { id: "asc" }],
       include: { loan: { select: { status: true, principalAmount: true, totalAmount: true } }, payments: { select: { amount: true } } },
     });
     if (installments.length !== sortedIds.length) throw new AppError("Uma ou mais parcelas não foram encontradas.", 404);
@@ -188,29 +196,47 @@ router.post("/bulk", async (req, res) => {
       throw new AppError("Parcelas baixadas como perda não podem ser recebidas.", 409);
     }
 
-    const paymentIds: number[] = [];
-    for (const item of installments.sort((left, right) => left.id - right.id)) {
+    const balances = installments.map((item) => {
       const dueCents = Math.round(Number(item.amount) * 100);
       const paidCents = item.payments.reduce((sum, payment) => sum + Math.round(Number(payment.amount) * 100), 0);
       const remainingCents = dueCents - paidCents;
       if (remainingCents <= 0 || item.status === InstallmentStatus.PAGO) {
         throw new AppError("A seleção contém uma parcela já quitada.", 409);
       }
+      return { item, dueCents, remainingCents };
+    });
+    const totalCents = balances.reduce((sum, row) => sum + row.remainingCents, 0) + extraCents;
+    let availableCents = receivedCents ?? totalCents;
+    if (availableCents < 1) throw new AppError("Informe um valor de pelo menos R$ 0,01.", 400);
+    if (availableCents > totalCents) throw new AppError("Valor acima do saldo das parcelas selecionadas.", 400);
+    if (extraCents > 0 && availableCents !== totalCents) {
+      throw new AppError("Os juros só podem ser adicionados ao quitar todas as parcelas.", 400);
+    }
+
+    const paymentIds: number[] = [];
+    const affectedLoans = new Set<number>();
+    for (const { item, dueCents, remainingCents } of balances) {
+      if (availableCents === 0) break;
       const feeCents = feeById.get(item.id) ?? 0;
-      const amountCents = remainingCents + feeCents;
+      const amountCents = Math.min(availableCents, remainingCents + feeCents);
+      availableCents -= amountCents;
+      const fullyPaid = amountCents === remainingCents + feeCents;
+      affectedLoans.add(item.loanId);
       const originalInterestCents = item.interestAmount !== null
         ? Math.round(Number(item.interestAmount) * 100)
         : item.principalAmount !== null
           ? dueCents - Math.round(Number(item.principalAmount) * 100)
           : Math.round(dueCents * Math.max(Number(item.loan.totalAmount) - Number(item.loan.principalAmount), 0)
             / Math.max(Number(item.loan.totalAmount), 0.01));
-      const requestKey = `${payload.idempotencyKey}:${item.id}`;
+      const requestKey = `${batchKey}${item.id}`;
       await tx.installment.update({ where: { id: item.id }, data: {
-        amount: (dueCents + feeCents) / 100,
-        lateFeeAmount: (Math.round(Number(item.lateFeeAmount) * 100) + feeCents) / 100,
-        interestAmount: (originalInterestCents + feeCents) / 100,
-        status: InstallmentStatus.PAGO,
-        paymentDate,
+        ...(feeCents > 0 && {
+          amount: (dueCents + feeCents) / 100,
+          lateFeeAmount: (Math.round(Number(item.lateFeeAmount) * 100) + feeCents) / 100,
+          interestAmount: (originalInterestCents + feeCents) / 100,
+        }),
+        status: fullyPaid ? InstallmentStatus.PAGO : (isDateBeforeTodayInTimeZone(item.dueDate) ? InstallmentStatus.ATRASADO : InstallmentStatus.PENDENTE),
+        paymentDate: fullyPaid ? paymentDate : null,
         paymentMethod: payload.method as PaymentMethod,
         notes: payload.notes?.trim() || null,
       } });
@@ -238,7 +264,7 @@ router.post("/bulk", async (req, res) => {
         date: paymentDate,
       });
     }
-    for (const loanId of new Set(installments.map((item) => item.loanId))) {
+    for (const loanId of affectedLoans) {
       await refreshLoanStatus(tx, loanId, userId);
     }
     return paymentIds;
