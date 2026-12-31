@@ -41,7 +41,7 @@ const config: Config = {
         panel: "0 14px 34px rgba(15, 23, 42, 0.08)",
       },
       fontFamily: {
-        sans: ["var(--font-atkinson)", "system-ui", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
+        sans: ["var(--font-inter)", "system-ui", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
       },
       keyframes: {
         "fade-in": {

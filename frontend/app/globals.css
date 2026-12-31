@@ -51,7 +51,7 @@
   --color-border-light: rgba(226, 232, 240, 0.6);
 
   /* Typography */
-  --font-family: var(--font-atkinson), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-family: var(--font-inter), -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
   --font-size-xs: 0.75rem;
   --font-size-sm: 0.875rem;
   --font-size-base: 1rem;
@@ -105,6 +105,7 @@ body {
   min-height: 100vh;
   margin: 0;
   font-family: var(--font-family);
+  font-weight: 400;
   background: var(--color-bg);
   color: var(--color-text-primary);
   -webkit-font-smoothing: antialiased;
@@ -114,6 +115,20 @@ body {
 
 a { color: inherit; text-decoration: none; }
 button, input, select, textarea { font: inherit; }
+input, select, textarea { font-weight: 400; }
+:root :is(label, dt, thead th),
+.mobile-metrics p.text-xs,
+.statement-summary p.text-xs { font-weight: 500; }
+
+.mobile-metrics p.font-bold,
+.statement-summary p.font-bold,
+.tabular-nums.font-bold,
+td.text-right:not(:has(button)),
+td.text-right > .font-bold,
+[role="dialog"] strong,
+input[inputmode="decimal"] { font-weight: 600; }
+
+:root :is(h1, h2, h3, h4, h5, h6) { font-weight: 700; }
 img, video { max-width: 100%; height: auto; display: block; }
 
 ::selection {
@@ -604,7 +619,7 @@ button, a, [role="button"] {
   margin-bottom: 0.5rem;
   padding: 0 0.625rem;
   font-size: 0.62rem;
-  font-weight: 800;
+  font-weight: 700;
   text-transform: uppercase;
   letter-spacing: 0.1em;
   color: #475569;
@@ -615,7 +630,7 @@ button, a, [role="button"] {
   display: block;
   margin-bottom: 0.375rem;
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: var(--color-dark-text-muted);
@@ -625,7 +640,7 @@ button, a, [role="button"] {
   display: block;
   margin-bottom: 0.375rem;
   font-size: 0.75rem;
-  font-weight: 700;
+  font-weight: 500;
   text-transform: uppercase;
   letter-spacing: 0.05em;
   color: #64748b;

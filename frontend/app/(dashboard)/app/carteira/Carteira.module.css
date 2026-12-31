@@ -1,0 +1,27 @@
+.wallet :global(.portfolio-metrics) p:global(.text-xs),
+.wallet :global(.portfolio-analysis) p:global(.text-xs):first-child { font-weight: 500; }
+
+.wallet :is(p, span)[data-number] {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: .02em;
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+
+.wallet [data-number="secondary"] { font-size: 1.0625rem; }
+.wallet [data-number="card"] { font-size: 1.25rem; }
+.wallet div:has(> [data-number="balance"]) { container-type: inline-size; }
+.wallet p[data-number="balance"] { font-size: clamp(1.625rem, 11cqi, 2.25rem); }
+
+@media (max-width: 767px) {
+  .wallet :global(.portfolio-balance) p[data-number="balance"] { font-size: clamp(1.625rem, 10cqi, 2rem); }
+  .wallet :global(.portfolio-analysis) [data-number="secondary"] { font-size: 1rem; }
+  .wallet :global(.portfolio-analysis) [data-number="card"],
+  .wallet :global(.portfolio-metrics) p[data-number="card"] { font-size: 1.0625rem; }
+  .wallet :global(.mobile-accounts) > :global(.grid) > div > p[data-number] {
+    align-self: start;
+    font-size: 1rem;
+    letter-spacing: .02em;
+  }
+}

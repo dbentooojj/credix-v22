@@ -47,6 +47,7 @@ import { useToast } from '../../../components/ToastProvider';
 import { AppSelect } from '../../../components/AppSelect';
 import { formatCurrencyInput, formatCurrencyInputFromNumber, parseCurrencyInput } from '../../../../utils/currencyInput';
 import { getTodayIsoInAppTimeZone } from '../../../../utils/dateOnlyStatus';
+import styles from './Carteira.module.css';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, Tooltip);
 
@@ -264,7 +265,7 @@ function MetricCard({
   label: string;
   value: string;
   note?: string;
-  detail?: string;
+  detail?: ReactNode;
   icon: ReactNode;
   tone?: 'neutral' | 'emerald' | 'slate';
 }) {
@@ -282,7 +283,7 @@ function MetricCard({
             <p className="text-xs font-semibold text-slate-500">{label}</p>
             {note ? <InfoHint text={note} /> : null}
           </div>
-          <p className="mt-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{value}</p>
+          <p data-number="card" className="mt-2 text-xl font-bold tracking-tight text-slate-900 sm:text-2xl">{value}</p>
           {detail ? <p className="mt-1 text-xs font-medium text-slate-500">{detail}</p> : null}
         </div>
         <span className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', toneClasses)}>
@@ -297,7 +298,7 @@ function HeroStat({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
       <p className="text-xs font-medium text-slate-500">{label}</p>
-      <p className="mt-1 break-words text-lg font-bold tracking-tight text-slate-900">{value}</p>
+      <p data-number="secondary" className="mt-1 break-words text-lg font-bold tracking-tight text-slate-900">{value}</p>
     </div>
   );
 }
@@ -309,7 +310,7 @@ function RiskStat({ label, value, note }: { label: string; value: string; note?:
         <p className="text-xs font-medium text-slate-500">{label}</p>
         {note ? <InfoHint text={note} /> : null}
       </div>
-      <p className="mt-1 text-lg font-bold tracking-tight text-slate-900">{value}</p>
+      <p data-number="secondary" className="mt-1 text-lg font-bold tracking-tight text-slate-900">{value}</p>
     </div>
   );
 }
@@ -360,12 +361,12 @@ function DeadlineCard({
         <span className="min-w-0">
           <span className="block text-sm font-bold text-slate-900">{label}</span>
           <span className="mt-1 block text-xs text-slate-500">
-            {count} {count === 1 ? 'parcela' : 'parcelas'}
+            <span data-number="row">{count}</span> {count === 1 ? 'parcela' : 'parcelas'}
           </span>
         </span>
       </span>
       <span className="flex shrink-0 items-center gap-2">
-        <span className={cn('text-sm font-bold', tone === 'rose' ? 'text-rose-700' : 'text-slate-900')}>
+        <span data-number="row" className={cn('text-sm font-bold', tone === 'rose' ? 'text-rose-700' : 'text-slate-900')}>
           {value}
         </span>
         <ArrowRight className="h-4 w-4 text-slate-400 transition-transform group-hover:translate-x-0.5" />
@@ -415,7 +416,7 @@ function QueuePanel({
         <div className="min-w-0">
           <h2 className="text-base font-bold text-slate-900">{title}</h2>
         </div>
-        <span className={cn('shrink-0 text-sm font-bold tabular-nums', countClassName)}>
+        <span data-number="row" className={cn('shrink-0 text-sm font-bold tabular-nums', countClassName)}>
           {totalItems}
         </span>
       </div>
@@ -442,11 +443,11 @@ function QueuePanel({
                   </div>
                   <p className="mt-2 text-sm font-semibold text-slate-900">{item.debtorName}</p>
                   <p className="mt-1 text-xs text-slate-500">
-                    Parcela {item.installmentNumber}/{item.loanInstallmentsCount} · {formatDate(item.dueDate)}
+                    Parcela <span data-number="row">{item.installmentNumber}/{item.loanInstallmentsCount}</span> · <span data-number="row">{formatDate(item.dueDate)}</span>
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center justify-between gap-3 sm:flex-col sm:items-end sm:gap-2.5">
-                  <p className="text-sm font-bold text-slate-900">{formatCurrency(item.amount)}</p>
+                  <p data-number="row" className="text-sm font-bold text-slate-900">{formatCurrency(item.amount)}</p>
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     {renderActions(item)}
                   </div>
@@ -947,7 +948,7 @@ export default function CarteiraDashboardClient() {
   const hasEvolutionData = evolutionPoints.length > 0;
 
   return (
-    <div className="mobile-page portfolio-page mx-auto w-full max-w-[90rem] space-y-5 pb-24 lg:pb-8">
+    <div className={cn('mobile-page portfolio-page mx-auto w-full max-w-[90rem] space-y-5 pb-24 lg:pb-8', styles.wallet)}>
       <PageHeader title="Carteira" />
 
       {error ? (
@@ -968,7 +969,7 @@ export default function CarteiraDashboardClient() {
               </span>
               Saldo disponível
             </div>
-            <p className={cn(
+            <p data-number="balance" className={cn(
               'mt-4 break-words text-4xl font-bold tracking-[-0.04em] sm:text-5xl',
               kpis.cashBalance < 0 ? 'text-rose-600' : 'text-slate-950',
             )}>
@@ -992,7 +993,7 @@ export default function CarteiraDashboardClient() {
             <HeroStat label="Dinheiro retirado" value={formatCurrency(cashWithdrawn)} />
             <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-100 px-4 py-3">
               <p className="text-xs font-medium text-slate-600">Aporte líquido</p>
-              <p className={cn('mt-1 break-words text-lg font-bold tracking-tight', cashAdjustmentNet < 0 ? 'text-rose-600' : 'text-slate-950')}>
+              <p data-number="secondary" className={cn('mt-1 break-words text-lg font-bold tracking-tight', cashAdjustmentNet < 0 ? 'text-rose-600' : 'text-slate-950')}>
                 {formatCurrency(cashAdjustmentNet)}
               </p>
             </div>
@@ -1013,14 +1014,14 @@ export default function CarteiraDashboardClient() {
           icon={<CircleDollarSign className="h-5 w-5" />}
           label="Total a receber"
           note="Soma do principal e dos juros de todas as parcelas ainda abertas."
-          detail={`${formatCurrency(kpis.contractedInterestOutstanding)} em juros futuros`}
+          detail={<><span data-number="row">{formatCurrency(kpis.contractedInterestOutstanding)}</span> em juros futuros</>}
           tone="slate"
           value={formatCurrency(totalToReceive)}
         />
         <MetricCard
           icon={<CheckCircle2 className="h-5 w-5" />}
           label="Valor recebido"
-          detail={`${formatCurrency(kpis.receivedThisMonth)} recebido no mês atual`}
+          detail={<><span data-number="row">{formatCurrency(kpis.receivedThisMonth)}</span> recebido no mês atual</>}
           tone="emerald"
           value={formatCurrency(kpis.totalReceived)}
         />
@@ -1057,14 +1058,14 @@ export default function CarteiraDashboardClient() {
                 <p className="text-xs font-semibold text-rose-700">Capital em risco</p>
                 <InfoHint text="Principal ainda não recebido dos empréstimos com pelo menos uma parcela vencida. Não inclui juros." />
               </div>
-              <p className="mt-1 break-words text-3xl font-bold tracking-tight text-rose-700">{formatCurrency(kpis.capitalAtRisk ?? 0)}</p>
+              <p data-number="card" className="mt-1 break-words text-3xl font-bold tracking-tight text-rose-700">{formatCurrency(kpis.capitalAtRisk ?? 0)}</p>
             </div>
             <div className="min-w-0 sm:border-l sm:border-rose-200 sm:pl-5">
               <div className="flex items-center gap-1.5">
                 <p className="text-xs font-semibold text-slate-500">Valor das parcelas vencidas</p>
                 <InfoHint text="Saldo das parcelas vencidas e não pagas, incluindo o principal e os juros previstos nelas." />
               </div>
-              <p className="mt-1 break-words text-2xl font-bold tracking-tight text-slate-900">{formatCurrency(totalOverdue)}</p>
+              <p data-number="card" className="mt-1 break-words text-2xl font-bold tracking-tight text-slate-900">{formatCurrency(totalOverdue)}</p>
             </div>
           </div>
           <div className="mt-5 grid gap-4 border-t border-rose-200 pt-4 sm:grid-cols-3">
@@ -1084,25 +1085,25 @@ export default function CarteiraDashboardClient() {
             <h2 className="font-bold">ROI do proprietário</h2>
             <InfoHint text={`(Caixa + capital exposto + retirado − adicionado) ÷ total adicionado (${formatCurrency(data.cashAdjustment?.added ?? 0)}). Não inclui juros futuros.`} />
           </div>
-          <p className="mt-3 text-3xl font-bold tracking-tight text-slate-900">{formatPercent(kpis.ownerRoiRate)}</p>
+          <p data-number="card" className="mt-3 text-3xl font-bold tracking-tight text-slate-900">{formatPercent(kpis.ownerRoiRate)}</p>
           <p className="mt-1 text-xs text-slate-500">
             <span className={cn('font-semibold', kpis.ownerGain < 0 ? 'text-rose-700' : 'text-emerald-700')}>
-              {formatCurrency(kpis.ownerGain)} de resultado líquido
+              <span data-number="row">{formatCurrency(kpis.ownerGain)}</span> de resultado líquido
             </span>
-            {' '}sobre {formatCurrency(cashAdded)} adicionados
+            {' '}sobre <span data-number="row">{formatCurrency(cashAdded)}</span> adicionados
           </p>
           <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4">
             <div>
               <p className="text-xs text-slate-500">Lucro acumulado</p>
-              <p className="mt-1 font-bold text-slate-900">{formatCurrency(kpis.profitTotal)}</p>
+              <p data-number="secondary" className="mt-1 font-bold text-slate-900">{formatCurrency(kpis.profitTotal)}</p>
             </div>
             <div>
               <p className="text-xs text-slate-500">Retorno dos empréstimos</p>
-              <p className="mt-1 font-bold text-slate-900">{formatPercent(kpis.roiRate)}</p>
+              <p data-number="secondary" className="mt-1 font-bold text-slate-900">{formatPercent(kpis.roiRate)}</p>
             </div>
             <div className="col-span-2">
               <p className="text-xs text-slate-500">Lucro no mês</p>
-              <p className="mt-1 font-bold text-slate-900">{formatCurrency(kpis.profitThisMonth)}</p>
+              <p data-number="secondary" className="mt-1 font-bold text-slate-900">{formatCurrency(kpis.profitThisMonth)}</p>
             </div>
           </div>
         </article>
@@ -1124,18 +1125,18 @@ export default function CarteiraDashboardClient() {
                 Capital perdido
                 <InfoHint text="Principal emprestado ainda não recuperado na data da baixa. Não inclui juros previstos." />
               </div>
-              <p className="mt-1 text-xl font-bold text-slate-900">{formatCurrency(kpis.lostPrincipal ?? 0)}</p>
+              <p data-number="secondary" className="mt-1 text-xl font-bold text-slate-900">{formatCurrency(kpis.lostPrincipal ?? 0)}</p>
             </div>
             <div>
               <p className="text-xs text-slate-500">Empréstimos perdidos</p>
-              <p className="mt-1 text-xl font-bold text-slate-900">{kpis.lostLoansCount ?? 0}</p>
+              <p data-number="secondary" className="mt-1 text-xl font-bold text-slate-900">{kpis.lostLoansCount ?? 0}</p>
             </div>
             <div>
               <div className="flex items-center gap-1.5 text-xs text-slate-500">
                 Capital perdido (%)
                 <InfoHint text="Capital perdido dividido pelo total já emprestado, considerando apenas o principal dos empréstimos liberados. Não inclui juros." />
               </div>
-              <p className="mt-1 text-xl font-bold text-slate-900">{formatPercent(lostCapitalRate)}</p>
+              <p data-number="secondary" className="mt-1 text-xl font-bold text-slate-900">{formatPercent(lostCapitalRate)}</p>
             </div>
           </div>
         </article>
@@ -1243,8 +1244,8 @@ export default function CarteiraDashboardClient() {
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
               <span>Mês atual: lucro realizado até hoje.</span>
               <span>
-                {formatCurrency(kpis.profitThisMonth)} neste mês até agora, frente a{' '}
-                {formatCurrency(monthlyProfitTrend.previousValue)} no mês anterior.
+                <span data-number="row">{formatCurrency(kpis.profitThisMonth)}</span> neste mês até agora, frente a{' '}
+                <span data-number="row">{formatCurrency(monthlyProfitTrend.previousValue)}</span> no mês anterior.
               </span>
             </div>
           ) : null}

@@ -40,7 +40,7 @@
 .metrics { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 12px; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
 .metrics > div + div { border-left: 1px solid var(--line); padding-left: 14px; }
 .metrics dt, .details dt { color: var(--muted); }
-.metrics dd { margin-top: 2px; font-size: 1rem; font-weight: 700; letter-spacing: -.02em; overflow-wrap: anywhere; }
+.metrics dd { margin-top: 2px; font-size: 1rem; font-weight: 600; letter-spacing: -.02em; overflow-wrap: anywhere; }
 .details { display: grid; gap: 8px; margin: 13px 0; }
 .details > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; font-size: .86rem; }
 .details dd { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
@@ -59,8 +59,8 @@
 .scheduleRow { padding: 10px 0; font-variant-numeric: tabular-nums; }
 .scheduleRow + .scheduleRow { border-top: 1px solid var(--line); }
 .rowTop, .rowDetails { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 4px 8px; }
-.rowLabel { font-size: .86rem; font-weight: 600; }
-.rowAmount { color: #183f7c; font-size: .96rem; font-weight: 700; overflow-wrap: anywhere; }
+.rowLabel { font-size: .86rem; font-weight: 500; }
+.rowAmount { color: #183f7c; font-size: .96rem; font-weight: 600; overflow-wrap: anywhere; }
 .rowDetails { margin-top: 3px; }
 .dateEdit:focus-within { outline: 2px solid #525e70; }
 .dateEdit { display: inline-grid; flex: none; place-items: center; position: relative; width: 40px; height: 40px; overflow: hidden; border: 1px solid #becde0; border-radius: 7px; color: var(--blue); }

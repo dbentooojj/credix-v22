@@ -51,7 +51,7 @@
 
   .mobile-record { min-width: 0; padding: 14px 14px 0; border: 1px solid var(--reading-line); border-radius: 12px; background: var(--reading-panel); color: var(--color-text-primary); }
   .record-heading { display: flex; justify-content: space-between; align-items: start; gap: 10px; }
-  .record-title { min-width: 0; font-size: 1.05rem; font-weight: 650; line-height: 1.45; overflow-wrap: anywhere; }
+  .record-title { min-width: 0; font-size: 1.05rem; font-weight: 700; line-height: 1.45; overflow-wrap: anywhere; }
   .record-title button { text-align: left; min-height: 44px; margin-block: -10px; }
   .record-status { flex: none; max-width: 42%; }
   .record-meta { margin-top: 4px; font-size: .875rem; line-height: 1.55; color: var(--color-text-muted); overflow-wrap: anywhere; }

@@ -47,7 +47,7 @@
 
 .scrollBody { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 :where(.content) { padding: 22px 26px; }
-.label { display: block; margin-bottom: 2px; color: var(--muted); font-size: .9rem; font-weight: 600; }
+.label { display: block; margin-bottom: 2px; color: var(--muted); font-size: .9rem; font-weight: 500; }
 .control {
   display: block;
   width: 100%;
@@ -95,7 +95,7 @@
 .balance h3 svg { width: 19px; height: 19px; color: var(--blue); }
 .balance > * + dl { margin-top: .75rem; }
 .balance dt { font-size: .875rem; color: var(--muted); font-weight: 500; }
-.balance dd { margin-top: 2px; font-size: clamp(1.6rem, 3vw, 2rem); font-weight: 650; line-height: 1.15; letter-spacing: -.04em; overflow-wrap: anywhere; }
+.balance dd { margin-top: 2px; font-size: clamp(1.6rem, 3vw, 2rem); font-weight: 600; line-height: 1.15; letter-spacing: -.04em; overflow-wrap: anywhere; }
 
 .footer { flex-wrap: wrap; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--line); padding-block: 12px; }
 .primary, .secondary { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 44px; padding: 9px 18px; border-radius: 9px; font-size: .94rem; font-weight: 600; }
