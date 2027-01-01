@@ -93,17 +93,12 @@ function monthLabel(monthKey: string): string {
   return new Intl.DateTimeFormat("pt-BR", { month: "short", year: "numeric", timeZone: "UTC" }).format(date);
 }
 
-function buildMonthSeries(currentMonthKey: string, count: number): string[] {
+function buildMonthSeries(currentMonthKey: string, count: number, direction: "past" | "future" = "past"): string[] {
   const [year, month] = currentMonthKey.split("-").map(Number);
-  const base = new Date(Date.UTC(year, month - 1, 1));
-
-  const keys: string[] = [];
-  for (let offset = count - 1; offset >= 0; offset -= 1) {
-    const cursor = new Date(Date.UTC(base.getUTCFullYear(), base.getUTCMonth() - offset, 1));
-    keys.push(dateToMonthKey(cursor));
-  }
-
-  return keys;
+  const firstMonth = direction === "future" ? month - 1 : month - count;
+  return Array.from({ length: count }, (_, index) =>
+    dateToMonthKey(new Date(Date.UTC(year, firstMonth + index, 1))),
+  );
 }
 
 function getPreviousMonthKey(monthKey: string): string {
@@ -422,6 +417,7 @@ router.get("/", async (req, res) => {
   const monthKeys = buildMonthSeries(currentMonthKey, monthCount);
   const sparklineMonthKeys = buildMonthSeries(currentMonthKey, 6);
   const profitChartMonthKeys = buildMonthSeries(currentMonthKey, 12);
+  const forecastMonthKeys = buildMonthSeries(currentMonthKey, 12, "future");
   const next7Iso = addDays(todayIso, 7);
 
   const [loans, installments, payments, financeTransactions, openFinanceTransactions] = await Promise.all([
@@ -804,6 +800,7 @@ router.get("/", async (req, res) => {
   const overdueClientIds = new Set<number>();
   const overdueByMonth = new Map<string, number>();
   const openByMonth = new Map<string, number>();
+  const openPrincipalByMonth = new Map<string, number>();
 
   const upcomingCandidates: Array<{
     installmentId: number;
@@ -853,6 +850,12 @@ router.get("/", async (req, res) => {
         isOverdue: current.status === "ATRASADA",
       });
       contractedInterestOutstanding += Math.max(dueSplit.interestAmount - paidSplit.interestAmount, 0);
+
+      if (current.status !== "ATRASADA" && forecastMonthKeys.includes(monthKey)) {
+        const principal = Math.min(principalOutstanding, outstanding);
+        openByMonth.set(monthKey, round2((openByMonth.get(monthKey) ?? 0) + outstanding));
+        openPrincipalByMonth.set(monthKey, round2((openPrincipalByMonth.get(monthKey) ?? 0) + principal));
+      }
     }
 
     if (outstanding > 0 && includeInMonthlyReceivable) {
@@ -860,12 +863,8 @@ router.get("/", async (req, res) => {
       receivableMonthLoanCount += 1;
     }
 
-    if (outstanding > 0 && monthKeySet.has(monthKey)) {
-      if (current.status === "ATRASADA") {
-        overdueByMonth.set(monthKey, (overdueByMonth.get(monthKey) ?? 0) + outstanding);
-      } else if (current.status === "EM_DIA" || current.status === "VENCE_HOJE") {
-        openByMonth.set(monthKey, (openByMonth.get(monthKey) ?? 0) + outstanding);
-      }
+    if (current.status === "ATRASADA" && monthKeySet.has(monthKey)) {
+      overdueByMonth.set(monthKey, (overdueByMonth.get(monthKey) ?? 0) + outstanding);
     }
 
     if (current.status !== "PAGA" && dueDateIso <= next7Iso) {
@@ -1628,6 +1627,13 @@ router.get("/", async (req, res) => {
       },
       chart: {
         points: portfolioChartPoints,
+      },
+      forecast: {
+        points: forecastMonthKeys.map((month) => {
+          const value = openByMonth.get(month) ?? 0;
+          const principal = openPrincipalByMonth.get(month) ?? 0;
+          return { month, label: monthLabel(month), value, principal, interest: round2(value - principal) };
+        }),
       },
       evolution: {
         points: evolutionPoints,

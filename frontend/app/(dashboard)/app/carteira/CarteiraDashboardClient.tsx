@@ -9,6 +9,7 @@ import {
   Banknote,
   BriefcaseBusiness,
   CalendarDays,
+  CalendarRange,
   CheckCircle2,
   CircleDollarSign,
   Clock3,
@@ -27,6 +28,7 @@ import {
   PointElement,
   Tooltip,
   type ChartOptions,
+  type Plugin,
   type ScriptableScaleContext,
 } from 'chart.js';
 import { Bar, Line } from 'react-chartjs-2';
@@ -50,6 +52,17 @@ import { getTodayIsoInAppTimeZone } from '../../../../utils/dateOnlyStatus';
 import styles from './Carteira.module.css';
 
 ChartJS.register(CategoryScale, LinearScale, BarElement, LineElement, PointElement, Tooltip);
+
+// Mantém as duas barras próximas mesmo quando há poucos meses em uma tela larga.
+const forecastBarSpacing: Plugin<'bar'> = {
+  id: 'forecastBarSpacing',
+  beforeDatasetsUpdate({ chartArea, data }) {
+    const monthWidth = chartArea.width / (data.labels?.length || 1);
+    for (const dataset of data.datasets) {
+      dataset.categoryPercentage = Math.min(0.8, 84 / monthWidth);
+    }
+  },
+};
 
 type QueueItem = {
   installmentId: number;
@@ -117,9 +130,12 @@ type EvolutionPoint = {
   capital: number;
 };
 
+type MonthlyPoint = { month: string; label: string; value: number };
+type ForecastPoint = MonthlyPoint & { principal: number; interest: number };
+
 type KpiTrend = {
   previousValue: number;
-  series: { month: string; label: string; value: number }[];
+  series: MonthlyPoint[];
 };
 
 type DashboardPayload = {
@@ -136,6 +152,7 @@ type DashboardPayload = {
   portfolio?: {
     kpis?: Partial<FinancialKpis>;
     chart?: { points: ChartPoint[] };
+    forecast?: { points: ForecastPoint[] };
     evolution?: { points: EvolutionPoint[] };
     kpiCards?: { profitThisMonth?: KpiTrend };
   };
@@ -291,6 +308,37 @@ function MetricCard({
         </span>
       </div>
     </article>
+  );
+}
+
+function MonthlyReceipts({ received, upcoming, overdue }: { received: number; upcoming: number; overdue: number }) {
+  const parts = [
+    { label: 'Recebido no mês', amount: received, color: 'text-emerald-700', bar: 'bg-[#197958]' },
+    { label: 'A vencer até o fim do mês', amount: upcoming, color: 'text-blue-700', bar: 'bg-[#386bcd]' },
+    { label: 'Em atraso neste mês', amount: overdue, color: 'text-rose-700', bar: 'bg-[#b53653]' },
+  ];
+  const total = parts.reduce((sum, part) => sum + part.amount, 0);
+
+  return (
+    <section className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+      <h2 className="flex items-center gap-2 text-slate-900">
+        <CalendarRange aria-hidden="true" size={19} className="text-blue-700" />
+        Recebimentos do mês
+      </h2>
+      <div className="my-4 grid grid-cols-1 gap-3 min-[360px]:grid-cols-2 md:grid-cols-4">
+        {[...parts, { label: 'Total do mês', amount: total, color: 'text-slate-900' }].map(({ label, amount, color }) => (
+          <div key={label} className="flex min-w-0 flex-col justify-between">
+            <p className="text-xs font-medium text-slate-600">{label}</p>
+            <p data-number="secondary" className={cn('mt-1', color)}>{formatCurrency(amount)}</p>
+          </div>
+        ))}
+      </div>
+      <div aria-hidden="true" className="flex h-2 overflow-hidden rounded-full bg-slate-100">
+        {total > 0 && parts.map(({ label, amount, bar }) => (
+          <span key={label} className={bar} style={{ width: `${100 * amount / total}%` }} />
+        ))}
+      </div>
+    </section>
   );
 }
 
@@ -514,9 +562,10 @@ export default function CarteiraDashboardClient() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [period, setPeriod] = useState<'3m' | '6m' | '12m'>('6m');
-  const [chartView, setChartView] = useState<'movement' | 'evolution' | 'profit'>('movement');
+  const [chartView, setChartView] = useState<'movement' | 'evolution' | 'profit' | 'forecast'>('movement');
   const [evolutionPeriod, setEvolutionPeriod] = useState<'all' | '3m' | '6m' | '12m'>('all');
   const [profitPeriod, setProfitPeriod] = useState<'3m' | '6m' | '12m'>('6m');
+  const [forecastPeriod, setForecastPeriod] = useState<'3m' | '6m' | '12m'>('6m');
   const [chartFont, setChartFont] = useState('system-ui, sans-serif');
   const [upcomingPage, setUpcomingPage] = useState(1);
   const [overduePage, setOverduePage] = useState(1);
@@ -594,12 +643,19 @@ export default function CarteiraDashboardClient() {
 
   const chart = data?.portfolio?.chart || data?.chart;
   const allEvolutionPoints = data?.portfolio?.evolution?.points;
+  // A série traz o resultado acumulado de cada mês até o mês atual.
+  const currentResult = allEvolutionPoints?.at(-1)?.result;
+  const previousResult = allEvolutionPoints?.at(-2)?.result ?? 0;
+  const monthlyNetResult = currentResult == null
+    ? null
+    : (Math.round(currentResult * 100) - Math.round(previousResult * 100)) / 100;
   const evolutionPoints = useMemo(() => {
     const points = allEvolutionPoints || [];
     if (evolutionPeriod === 'all') return points;
     return points.slice(-Number(evolutionPeriod.replace('m', '')));
   }, [allEvolutionPoints, evolutionPeriod]);
   const totalToReceive = kpis.totalToReceive ?? kpis.totalOpenReceivable ?? 0;
+  const projectedWealth = toFiniteNumber(kpis.cashBalance) + toFiniteNumber(totalToReceive);
   const totalOverdue = kpis.totalOverdue ?? kpis.openReceivableOverdue ?? 0;
   const overdueInstallmentsCount = kpis.overdueInstallmentsCount ?? data?.dailySummary.overdue.count ?? 0;
   const cashAdded = data?.cashAdjustment?.added ?? 0;
@@ -609,8 +665,14 @@ export default function CarteiraDashboardClient() {
     ? (toFiniteNumber(kpis.lostPrincipal) / kpis.totalOriginated) * 100
     : 0;
   const monthlyProfitTrend = data?.portfolio?.kpiCards?.profitThisMonth;
+  const forecastPoints = data?.portfolio?.forecast?.points;
+  const isForecast = chartView === 'forecast';
+  const chartPeriod = { movement: period, evolution: evolutionPeriod, profit: profitPeriod, forecast: forecastPeriod }[chartView];
+  const visibleForecast = useMemo(() => (
+    forecastPoints?.slice(0, parseInt(forecastPeriod, 10)) ?? []
+  ), [forecastPoints, forecastPeriod]);
   const monthlyProfitPoints = useMemo(() => (
-    monthlyProfitTrend?.series.slice(-Number(profitPeriod.replace('m', ''))) ?? []
+    monthlyProfitTrend?.series.slice(-parseInt(profitPeriod, 10)) ?? []
   ), [monthlyProfitTrend, profitPeriod]);
 
   const upcomingItems = data?.upcomingDue || [];
@@ -694,6 +756,26 @@ export default function CarteiraDashboardClient() {
     ],
   }), [evolutionPoints]);
 
+  const forecastChartData = useMemo(() => ({
+    labels: visibleForecast.map(point => point.label),
+    datasets: [
+      {
+        label: 'Capital a receber',
+        data: visibleForecast.map(point => point.principal),
+        backgroundColor: '#4F7EF7',
+        borderRadius: 6,
+        maxBarThickness: 34,
+      },
+      {
+        label: 'Juros previstos',
+        data: visibleForecast.map(point => point.interest),
+        backgroundColor: '#4f8a70',
+        borderRadius: 6,
+        maxBarThickness: 34,
+      },
+    ],
+  }), [visibleForecast]);
+
   const monthlyProfitChartData = useMemo(() => ({
     labels: monthlyProfitPoints.map((point) => point.label),
     datasets: [{
@@ -707,16 +789,21 @@ export default function CarteiraDashboardClient() {
     }],
   }), [monthlyProfitPoints]);
 
-  const monthlyProfitChartOptions = useMemo<ChartOptions<'bar'>>(() => ({
+  const monthlyChartOptions = useMemo<ChartOptions<'bar'>>(() => ({
     responsive: true,
     maintainAspectRatio: false,
+    interaction: isForecast ? { mode: 'index', intersect: false } : { mode: 'nearest', intersect: true },
     font: { family: chartFont, size: 14 },
     plugins: {
       legend: { display: false },
       tooltip: {
         ...chartTooltip(chartFont),
+        ...(isForecast && { footerFont: { family: chartFont, size: 14, weight: 'bold' as const } }),
         callbacks: {
-          label: (context) => tooltipAmount(context.chart.width, 'Lucro realizado', context.parsed.y),
+          label: (context) => tooltipAmount(context.chart.width, context.dataset.label ?? '', context.parsed.y),
+          footer: (items) => isForecast && items.length
+            ? tooltipAmount(items[0].chart.width, 'Total previsto', visibleForecast[items[0].dataIndex].value)
+            : '',
         },
       },
     },
@@ -724,7 +811,15 @@ export default function CarteiraDashboardClient() {
       x: {
         grid: { display: false },
         border: { display: false },
-        ticks: chartTicks(chartFont),
+        ticks: isForecast ? {
+          ...chartTicks(chartFont),
+          autoSkip: false,
+          maxRotation: 90,
+          callback: (index) => {
+            const point = visibleForecast[Number(index)];
+            return `${point.label.slice(0, 3)}/${point.month.slice(2, 4)}`;
+          },
+        } : chartTicks(chartFont),
       },
       y: {
         beginAtZero: true,
@@ -736,7 +831,7 @@ export default function CarteiraDashboardClient() {
         },
       },
     },
-  }), [chartFont]);
+  }), [chartFont, isForecast, visibleForecast]);
 
   const chartOptions = useMemo<ChartOptions<'bar'>>(() => ({
     responsive: true,
@@ -946,6 +1041,15 @@ export default function CarteiraDashboardClient() {
 
   const hasChartData = chartData.datasets.some((dataset) => dataset.data.some((value) => toFiniteNumber(value) > 0));
   const hasEvolutionData = evolutionPoints.length > 0;
+  const hasMonthlyData = isForecast
+    ? visibleForecast.some(point => point.value > 0)
+    : chartView === 'profit' && monthlyProfitPoints.length > 0;
+  const emptyChartMessage = {
+    movement: 'Sem movimentação no período',
+    evolution: 'Sem movimentos financeiros para mostrar a evolução.',
+    profit: 'Ainda não há histórico de lucro para exibir.',
+    forecast: forecastPoints ? 'Sem recebimentos previstos no período.' : 'Previsão de recebimentos indisponível.',
+  }[chartView];
 
   return (
     <div className={cn('mobile-page portfolio-page mx-auto w-full max-w-[90rem] space-y-5 pb-24 lg:pb-8', styles.wallet)}>
@@ -975,6 +1079,10 @@ export default function CarteiraDashboardClient() {
             )}>
               {formatCurrency(kpis.cashBalance)}
             </p>
+            <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-medium text-slate-600">
+              <span>Patrimônio projetado</span>
+              <span data-number="secondary" className="text-blue-700">{formatCurrency(projectedWealth)}</span>
+            </div>
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <button
                 className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
@@ -1001,6 +1109,32 @@ export default function CarteiraDashboardClient() {
         </div>
       </section>
 
+      <section className="portfolio-deadlines grid gap-3 xl:grid-cols-3">
+        <DeadlineCard
+          count={data.dailySummary.dueToday.count}
+          icon={<Clock3 className="h-5 w-5" />}
+          label="Vence hoje"
+          onClick={() => goToInstallments({ period: 'today', status: 'pendente' })}
+          value={formatCurrency(data.dailySummary.dueToday.totalValue)}
+        />
+        <DeadlineCard
+          count={data.dailySummary.next7Days.count}
+          icon={<CalendarDays className="h-5 w-5" />}
+          label="Próximos 7 dias"
+          onClick={() => goToInstallments({ period: 'next7', status: 'pendente' })}
+          tone="blue"
+          value={formatCurrency(data.dailySummary.next7Days.totalValue)}
+        />
+        <DeadlineCard
+          count={data.dailySummary.overdueThisMonth.count}
+          icon={<ShieldAlert className="h-5 w-5" />}
+          label="Vencido no mês"
+          onClick={() => goToInstallments({ period: 'month_current', status: 'atrasado' })}
+          tone="rose"
+          value={formatCurrency(data.dailySummary.overdueThisMonth.totalValue)}
+        />
+      </section>
+
       <FinancialAccountsPanel key={kpis.cashBalance} onMovementsChanged={() => setFinancialStatementVersion((current) => current + 1)} />
 
       <section className="portfolio-metrics grid gap-3 sm:grid-cols-2 min-[1560px]:grid-cols-4">
@@ -1021,7 +1155,7 @@ export default function CarteiraDashboardClient() {
         <MetricCard
           icon={<CheckCircle2 className="h-5 w-5" />}
           label="Valor recebido"
-          detail={<><span data-number="row">{formatCurrency(kpis.receivedThisMonth)}</span> recebido no mês atual</>}
+          detail={<><span data-number="row">{formatCurrency(kpis.receivedThisMonth)}</span> recebido no mês</>}
           tone="emerald"
           value={formatCurrency(kpis.totalReceived)}
         />
@@ -1033,6 +1167,12 @@ export default function CarteiraDashboardClient() {
           value={formatCurrency(kpis.profitTotal)}
         />
       </section>
+
+      <MonthlyReceipts
+        received={kpis.receivedThisMonth}
+        upcoming={chart?.points.at(-1)?.open ?? 0}
+        overdue={data.dailySummary.overdueThisMonth.totalValue}
+      />
 
       <section className="portfolio-analysis grid gap-4 xl:grid-cols-[minmax(0,1.2fr)_minmax(0,.8fr)]">
         <article className="rounded-2xl border border-rose-200 bg-rose-50/60 p-4 sm:p-5">
@@ -1090,20 +1230,28 @@ export default function CarteiraDashboardClient() {
             <span className={cn('font-semibold', kpis.ownerGain < 0 ? 'text-rose-700' : 'text-emerald-700')}>
               <span data-number="row">{formatCurrency(kpis.ownerGain)}</span> de resultado líquido
             </span>
-            {' '}sobre <span data-number="row">{formatCurrency(cashAdded)}</span> adicionados
+            {' '}sobre o total aportado.
           </p>
           <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4">
             <div>
-              <p className="text-xs text-slate-500">Lucro acumulado</p>
-              <p data-number="secondary" className="mt-1 font-bold text-slate-900">{formatCurrency(kpis.profitTotal)}</p>
+              <p className="text-xs text-slate-500">Resultado líquido no mês</p>
+              <p data-number="secondary" className={cn('mt-1 font-bold', (monthlyNetResult ?? 0) < 0 ? 'text-rose-700' : 'text-emerald-700')}>
+                {monthlyNetResult == null ? '—' : formatCurrency(monthlyNetResult)}
+              </p>
             </div>
             <div>
               <p className="text-xs text-slate-500">Retorno dos empréstimos</p>
               <p data-number="secondary" className="mt-1 font-bold text-slate-900">{formatPercent(kpis.roiRate)}</p>
             </div>
-            <div className="col-span-2">
-              <p className="text-xs text-slate-500">Lucro no mês</p>
+            <div>
+              <p className="text-xs text-slate-500">Juros no mês</p>
               <p data-number="secondary" className="mt-1 font-bold text-slate-900">{formatCurrency(kpis.profitThisMonth)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-slate-500">Juros no mês anterior</p>
+              <p data-number="secondary" className="mt-1 font-bold text-slate-900">
+                {monthlyProfitTrend?.previousValue != null ? formatCurrency(monthlyProfitTrend.previousValue) : '—'}
+              </p>
             </div>
           </div>
         </article>
@@ -1142,43 +1290,18 @@ export default function CarteiraDashboardClient() {
         </article>
       </section>
 
-      <section className="portfolio-deadlines grid gap-3 xl:grid-cols-3">
-        <DeadlineCard
-          count={data.dailySummary.dueToday.count}
-          icon={<Clock3 className="h-5 w-5" />}
-          label="Vence hoje"
-          onClick={() => goToInstallments({ period: 'today', status: 'pendente' })}
-          value={formatCurrency(data.dailySummary.dueToday.totalValue)}
-        />
-        <DeadlineCard
-          count={data.dailySummary.next7Days.count}
-          icon={<CalendarDays className="h-5 w-5" />}
-          label="Próximos 7 dias"
-          onClick={() => goToInstallments({ period: 'next7', status: 'pendente' })}
-          tone="blue"
-          value={formatCurrency(data.dailySummary.next7Days.totalValue)}
-        />
-        <DeadlineCard
-          count={data.dailySummary.overdueThisMonth.count}
-          icon={<ShieldAlert className="h-5 w-5" />}
-          label="Vencido no mês"
-          onClick={() => goToInstallments({ period: 'month_current', status: 'atrasado' })}
-          tone="rose"
-          value={formatCurrency(data.dailySummary.overdueThisMonth.totalValue)}
-        />
-      </section>
-
       <section>
         <article className="min-w-0 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
           <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
             <h2 className="min-w-0">
               <AppSelect
                 label="Gráfico da carteira"
-                onChange={(value) => setChartView(value as 'movement' | 'evolution' | 'profit')}
+                onChange={(value) => setChartView(value as typeof chartView)}
                 options={[
                   { value: 'movement', label: 'Movimento da carteira' },
                   { value: 'evolution', label: 'Evolução da carteira' },
                   { value: 'profit', label: 'Evolução do lucro' },
+                  { value: 'forecast', label: 'Previsão de recebimentos' },
                 ]}
                 value={chartView}
                 variant="heading"
@@ -1191,6 +1314,7 @@ export default function CarteiraDashboardClient() {
               onChange={(value) => {
                 if (chartView === 'movement') setPeriod(value as '3m' | '6m' | '12m');
                 else if (chartView === 'evolution') setEvolutionPeriod(value as 'all' | '3m' | '6m' | '12m');
+                else if (isForecast) setForecastPeriod(value as typeof forecastPeriod);
                 else setProfitPeriod(value as '3m' | '6m' | '12m');
               }}
               options={[
@@ -1199,7 +1323,7 @@ export default function CarteiraDashboardClient() {
                 { value: '6m', label: '6 meses' },
                 { value: '12m', label: '12 meses' },
               ]}
-              value={chartView === 'movement' ? period : chartView === 'evolution' ? evolutionPeriod : profitPeriod}
+              value={chartPeriod}
             />
           </div>
 
@@ -1208,18 +1332,21 @@ export default function CarteiraDashboardClient() {
               <Bar aria-label="Movimento mensal da carteira em reais" data={chartData} options={chartOptions} role="img" />
             ) : chartView === 'evolution' && hasEvolutionData ? (
               <Line aria-label="Evolução mensal do dinheiro investido e do capital com ganhos em reais" data={evolutionData} options={evolutionOptions} role="img" />
-            ) : chartView === 'profit' && monthlyProfitPoints.length ? (
-              <Bar aria-label={`Lucro realizado nos últimos ${profitPeriod.replace('m', '')} meses em reais`} data={monthlyProfitChartData} options={monthlyProfitChartOptions} role="img" />
+            ) : hasMonthlyData ? (
+              <Bar
+                key={chartView}
+                plugins={isForecast ? [forecastBarSpacing] : []}
+                aria-label={isForecast
+                  ? `Previsão de recebimentos em reais por mês, incluindo o mês atual, por ${parseInt(forecastPeriod, 10)} meses`
+                  : `Lucro realizado nos últimos ${profitPeriod.replace('m', '')} meses em reais`}
+                data={isForecast ? forecastChartData : monthlyProfitChartData}
+                options={monthlyChartOptions}
+                role="img"
+              />
             ) : (
               <div className="flex h-full flex-col items-center justify-center rounded-xl border border-dashed border-slate-200 bg-slate-50 px-4 text-center text-slate-500">
                 <TrendingUp className="h-8 w-8 text-slate-300" />
-                <p className="mt-3 text-sm font-semibold">
-                  {chartView === 'movement'
-                    ? 'Sem movimentação no período'
-                    : chartView === 'evolution'
-                      ? 'Sem movimentos financeiros para mostrar a evolução.'
-                      : 'Ainda não há histórico de lucro para exibir.'}
-                </p>
+                <p className="mt-3 text-sm font-semibold">{emptyChartMessage}</p>
               </div>
             )}
           </div>
@@ -1239,6 +1366,18 @@ export default function CarteiraDashboardClient() {
                 <InfoHint text="Dinheiro investido é a soma das adições menos as retiradas. Capital com ganhos inclui os juros recebidos e desconta as despesas financeiras registradas. O histórico usa a data de cada movimento." />
               </div>
               <span>Mês atual: posição de hoje.</span>
+            </div>
+          ) : isForecast && forecastPoints ? (
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
+              <div className="flex flex-wrap gap-4 font-medium">
+                {forecastChartData.datasets.map(dataset => (
+                  <span key={dataset.label} className="inline-flex items-center gap-2">
+                    <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: dataset.backgroundColor }} />
+                    {dataset.label}
+                  </span>
+                ))}
+              </div>
+              <span>Saldos de parcelas a vencer a partir de hoje, sem atrasados. Os valores podem mudar.</span>
             </div>
           ) : chartView === 'profit' && monthlyProfitTrend ? (
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">

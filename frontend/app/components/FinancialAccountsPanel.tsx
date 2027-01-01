@@ -2,7 +2,7 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Archive, ArrowLeftRight, ChevronLeft, ChevronRight, FileDown, Trash2, WalletCards } from "lucide-react";
+import { Archive, ArrowLeftRight, ChevronDown, ChevronLeft, ChevronRight, FileDown, Trash2, Wallet, WalletCards } from "lucide-react";
 import { formatCurrencyInput, parseCurrencyInput } from "../../utils/currencyInput";
 import { getTodayIsoInAppTimeZone } from "../../utils/dateOnlyStatus";
 import { FinancialAccountSelect, useFinancialAccounts } from "./FinancialAccountSelect";
@@ -15,6 +15,7 @@ type MovementPage = { data: Movement[]; summary?: { income: number; expense: num
 const statementFilterClass =
   "min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#4F7EF7] focus:outline-none focus:ring-2 focus:ring-[#4F7EF7]/15 disabled:bg-slate-50 disabled:opacity-60 transition";
 const STATEMENT_PAGE_SIZE = 20;
+const ACCOUNTS_EXPANDED_KEY = "credix:carteira:contas-abertas";
 const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const formatMovementDate = (date: string) => {
   const [year, month, day] = date.split("-");
@@ -79,7 +80,27 @@ const getAccountGridColumnClass = (accountCount: number) => {
 
 export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChanged?: () => void }) {
   const toast = useToast();
-  const { accounts, refresh } = useFinancialAccounts();
+  const { accounts, loading, refresh } = useFinancialAccounts();
+  const [expanded, setExpanded] = useState(false);
+
+  useEffect(() => {
+    try {
+      setExpanded(localStorage.getItem(ACCOUNTS_EXPANDED_KEY) === "true");
+    } catch {
+      // O painel continua utilizável mesmo se o navegador bloquear o armazenamento.
+    }
+  }, []);
+
+  function toggleAccounts() {
+    const next = !expanded;
+    setExpanded(next);
+    try {
+      localStorage.setItem(ACCOUNTS_EXPANDED_KEY, String(next));
+    } catch {
+      // Neste caso a preferência vale apenas enquanto a tela estiver aberta.
+    }
+  }
+
   const [mode, setMode] = useState<"" | "account" | "transfer" | "delete">("");
   const [editingId, setEditingId] = useState<number | null>(null);
   const [name, setName] = useState("");
@@ -186,14 +207,36 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
     && date
     && date <= getTodayIsoInAppTimeZone()
   );
-  return <section className="mobile-accounts space-y-4 rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold text-slate-900">Contas financeiras</h2><div className="flex flex-wrap gap-2">{archivedAccounts.length > 0 && <button className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50" onClick={() => setArchivedOpen(true)}>Arquivadas ({archivedAccounts.length})</button>}<button className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white" onClick={() => openAccount(null)}>Adicionar conta</button><button className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700" onClick={openTransfer}>Transferir</button></div></div>
-    {activeAccounts.length > 0
+  return <section className={`mobile-accounts space-y-4 rounded-2xl border border-slate-200 bg-white px-5 pt-2.5 ${expanded ? "pb-5" : "pb-2.5"}`}>
+    <div className="flex flex-col gap-3">
+      <h2 className="text-slate-900">
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={toggleAccounts}
+          className="flex min-h-11 w-full flex-wrap items-center justify-between gap-2 rounded-lg text-left font-semibold focus-visible:outline-2 focus-visible:outline-blue-700"
+        >
+          <span className="inline-flex items-center gap-2 text-base">
+            <Wallet aria-hidden="true" size={18} /> Contas financeiras
+          </span>
+          <span className="ml-auto inline-flex items-center gap-2 text-sm font-medium">
+            {loading && !accounts.length ? "Carregando…" : `${activeAccounts.length} ${activeAccounts.length === 1 ? "conta" : "contas"}`}
+            <ChevronDown aria-hidden="true" size={17} className={expanded ? "rotate-180" : ""} />
+          </span>
+        </button>
+      </h2>
+      {expanded && <div className="flex flex-wrap gap-2 md:justify-end">
+        {archivedAccounts.length > 0 && <button className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50" onClick={() => setArchivedOpen(true)}>Arquivadas ({archivedAccounts.length})</button>}
+        <button className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white" onClick={() => openAccount(null)}>Adicionar conta</button>
+        <button className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700" onClick={openTransfer}>Transferir</button>
+      </div>}
+    </div>
+    {expanded && (activeAccounts.length > 0
       ? <div className={`grid gap-3 sm:grid-cols-2 ${getAccountGridColumnClass(activeAccounts.length)}`}>{activeAccounts.map((row) => {
         const hasBalance = Math.round(row.balance * 100) !== 0;
         return <div key={row.id} className="rounded-2xl border border-slate-200 p-4"><div className="flex items-center gap-2"><span className="h-3 w-3 rounded-full" style={{ backgroundColor: row.color }} /><span className="font-semibold text-slate-800">{row.name}</span></div><p data-number="card" className="mt-2 text-2xl font-bold text-slate-950">{money(row.balance)}</p><div className="mt-3 flex gap-3 text-xs font-semibold"><button className="text-blue-700" onClick={() => openAccount(row.id)}>Editar</button><span title={hasBalance ? "Transfira ou ajuste o saldo antes de arquivar." : undefined}><button className="text-slate-600 disabled:cursor-not-allowed disabled:opacity-40" disabled={hasBalance || updatingArchiveId === row.id} onClick={() => void archive(row.id, true)}>{updatingArchiveId === row.id ? "Arquivando..." : "Arquivar"}</button></span>{row.canDelete && <button className="text-red-600" onClick={() => { setEditingId(row.id); setMode("delete"); setMessage(""); }}>Excluir</button>}</div></div>;
       })}</div>
-      : <div className="rounded-2xl border border-dashed border-slate-300 px-4 py-8 text-center"><p className="text-sm font-medium text-slate-600">Nenhuma conta ativa.</p><p className="mt-1 text-xs text-slate-500">Adicione uma conta ou reative uma conta arquivada.</p></div>}
+      : loading ? null : <div className="rounded-2xl border border-dashed border-slate-300 px-4 py-8 text-center"><p className="text-sm font-medium text-slate-600">Nenhuma conta ativa.</p><p className="mt-1 text-xs text-slate-500">Adicione uma conta ou reative uma conta arquivada.</p></div>)}
     <ModalBase
       open={archivedOpen}
       onClose={() => { if (updatingArchiveId === null) setArchivedOpen(false); }}
