@@ -16,6 +16,7 @@ const statementFilterClass =
   "min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#4F7EF7] focus:outline-none focus:ring-2 focus:ring-[#4F7EF7]/15 disabled:bg-slate-50 disabled:opacity-60 transition";
 const STATEMENT_PAGE_SIZE = 20;
 const ACCOUNTS_EXPANDED_KEY = "credix:carteira:contas-abertas";
+const HIDDEN_AMOUNT = "R$ ••••••";
 const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
 const formatMovementDate = (date: string) => {
   const [year, month, day] = date.split("-");
@@ -78,7 +79,7 @@ const getAccountGridColumnClass = (accountCount: number) => {
   return accountGridColumnClasses[columnCount];
 };
 
-export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChanged?: () => void }) {
+export function FinancialAccountsPanel({ onMovementsChanged, masked = false }: { onMovementsChanged?: () => void; masked?: boolean }) {
   const toast = useToast();
   const { accounts, loading, refresh } = useFinancialAccounts();
   const [expanded, setExpanded] = useState(false);
@@ -228,13 +229,13 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
       {expanded && <div className="flex flex-wrap gap-2 md:justify-end">
         {archivedAccounts.length > 0 && <button className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-600 hover:bg-slate-50" onClick={() => setArchivedOpen(true)}>Arquivadas ({archivedAccounts.length})</button>}
         <button className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white" onClick={() => openAccount(null)}>Adicionar conta</button>
-        <button className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700" onClick={openTransfer}>Transferir</button>
+        <button className="rounded-xl border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700" disabled={masked} title={masked ? "Mostre os valores da carteira para continuar." : undefined} onClick={openTransfer}>Transferir</button>
       </div>}
     </div>
     {expanded && (activeAccounts.length > 0
       ? <div className={`grid gap-3 sm:grid-cols-2 ${getAccountGridColumnClass(activeAccounts.length)}`}>{activeAccounts.map((row) => {
         const hasBalance = Math.round(row.balance * 100) !== 0;
-        return <div key={row.id} className="rounded-2xl border border-slate-200 p-4"><div className="flex items-center gap-2"><span className="h-3 w-3 rounded-full" style={{ backgroundColor: row.color }} /><span className="font-semibold text-slate-800">{row.name}</span></div><p data-number="card" className="mt-2 text-2xl font-bold text-slate-950">{money(row.balance)}</p><div className="mt-3 flex gap-3 text-xs font-semibold"><button className="text-blue-700" onClick={() => openAccount(row.id)}>Editar</button><span title={hasBalance ? "Transfira ou ajuste o saldo antes de arquivar." : undefined}><button className="text-slate-600 disabled:cursor-not-allowed disabled:opacity-40" disabled={hasBalance || updatingArchiveId === row.id} onClick={() => void archive(row.id, true)}>{updatingArchiveId === row.id ? "Arquivando..." : "Arquivar"}</button></span>{row.canDelete && <button className="text-red-600" onClick={() => { setEditingId(row.id); setMode("delete"); setMessage(""); }}>Excluir</button>}</div></div>;
+        return <div key={row.id} className="rounded-2xl border border-slate-200 p-4"><div className="flex items-center gap-2"><span className="h-3 w-3 rounded-full" style={{ backgroundColor: row.color }} /><span className="font-semibold text-slate-800">{row.name}</span></div><p data-number="card" className="mt-2 text-2xl font-bold text-slate-950">{masked ? HIDDEN_AMOUNT : money(row.balance)}</p><div className="mt-3 flex gap-3 text-xs font-semibold"><button className="text-blue-700" onClick={() => openAccount(row.id)}>Editar</button><span title={hasBalance ? "Transfira ou ajuste o saldo antes de arquivar." : undefined}><button className="text-slate-600 disabled:cursor-not-allowed disabled:opacity-40" disabled={hasBalance || updatingArchiveId === row.id} onClick={() => void archive(row.id, true)}>{updatingArchiveId === row.id ? "Arquivando..." : "Arquivar"}</button></span>{row.canDelete && <button className="text-red-600" onClick={() => { setEditingId(row.id); setMode("delete"); setMessage(""); }}>Excluir</button>}</div></div>;
       })}</div>
       : loading ? null : <div className="rounded-2xl border border-dashed border-slate-300 px-4 py-8 text-center"><p className="text-sm font-medium text-slate-600">Nenhuma conta ativa.</p><p className="mt-1 text-xs text-slate-500">Adicione uma conta ou reative uma conta arquivada.</p></div>)}
     <ModalBase
@@ -248,7 +249,7 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
         {archivedAccounts.map((row) => <div key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
           <div className="min-w-0">
             <div className="flex items-center gap-2"><span className="h-3 w-3 shrink-0 rounded-full" style={{ backgroundColor: row.color }} /><span className="truncate font-semibold text-slate-800">{row.name}</span></div>
-            <p className="mt-1 text-sm font-semibold text-slate-950">{money(row.balance)}</p>
+            <p className="mt-1 text-sm font-semibold text-slate-950">{masked ? HIDDEN_AMOUNT : money(row.balance)}</p>
           </div>
           <button className="rounded-xl border border-blue-200 px-3 py-2 text-sm font-semibold text-blue-700 hover:bg-blue-50 disabled:cursor-wait disabled:opacity-50" disabled={updatingArchiveId !== null} onClick={() => void archive(row.id, false)}>{updatingArchiveId === row.id ? "Reativando..." : "Reativar"}</button>
         </div>)}
@@ -312,7 +313,7 @@ export function FinancialAccountsPanel({ onMovementsChanged }: { onMovementsChan
   </section>;
 }
 
-export function FinancialStatementPanel({ compact = false }: { compact?: boolean }) {
+export function FinancialStatementPanel({ compact = false, masked = false }: { compact?: boolean; masked?: boolean }) {
   const { accounts } = useFinancialAccounts();
   const paginationRef = useRef<HTMLDivElement>(null);
   const paginationTopRef = useRef<number | null>(null);
@@ -468,10 +469,14 @@ export function FinancialStatementPanel({ compact = false }: { compact?: boolean
     </div>
     <div className="mt-5 border-t border-slate-200 divide-y divide-slate-200">
       {movements.map((row) => <div key={row.id} className="statement-row grid gap-1 px-4 py-3 text-sm sm:grid-cols-[minmax(0,1fr)_minmax(8rem,0.3fr)_8rem_9rem] sm:items-center sm:gap-4">
-        <span className="min-w-0 font-medium text-slate-900 sm:truncate" title={row.displayDescription ?? row.description}>{row.displayDescription ?? row.description}</span>
+        <span className="min-w-0 font-medium text-slate-900 sm:truncate" title={masked ? undefined : row.displayDescription ?? row.description}>
+          {masked ? (row.type === "income" ? "Entrada" : "Saída") : row.displayDescription ?? row.description}
+        </span>
         <span className="text-xs text-slate-600 sm:text-sm">{accounts.find((account) => account.id === row.financialAccountId)?.name ?? "Conta não encontrada"}</span>
         <span className="text-xs text-slate-500">{row.date.split("-").reverse().join("/")} · {formatMovementTime(row.createdAt)}</span>
-        <span data-number="row" className={`font-semibold sm:text-right ${row.type === "income" ? "text-emerald-700" : "text-rose-700"}`}>{row.type === "income" ? "+" : "−"}{money(row.amount)}</span>
+        <span data-number="row" className={`font-semibold sm:text-right ${row.type === "income" ? "text-emerald-700" : "text-rose-700"}`}>
+          {masked ? HIDDEN_AMOUNT : (row.type === "income" ? "+" : "−") + money(row.amount)}
+        </span>
       </div>)}
       {loadingMovements && <p role="status" className="p-5 text-center text-sm text-slate-500">Carregando movimentações...</p>}
       {!loadingMovements && movementsError && <p role="alert" className="p-5 text-center text-sm text-rose-600">{movementsError}</p>}

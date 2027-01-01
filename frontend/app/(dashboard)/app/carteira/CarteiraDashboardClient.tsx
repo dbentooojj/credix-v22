@@ -13,6 +13,8 @@ import {
   CheckCircle2,
   CircleDollarSign,
   Clock3,
+  Eye,
+  EyeOff,
   Info,
   Landmark,
   MessageCircle,
@@ -180,6 +182,9 @@ function toFiniteNumber(value: unknown) {
   return Number.isFinite(parsed) ? parsed : 0;
 }
 
+const PRIVACY_KEY = 'credix:carteira:valores-ocultos';
+const HIDDEN_AMOUNT = 'R$ ••••••';
+
 function formatCurrency(value: unknown) {
   return new Intl.NumberFormat('pt-BR', {
     style: 'currency',
@@ -311,7 +316,7 @@ function MetricCard({
   );
 }
 
-function MonthlyReceipts({ received, upcoming, overdue }: { received: number; upcoming: number; overdue: number }) {
+function MonthlyReceipts({ received, upcoming, overdue, masked }: { received: number; upcoming: number; overdue: number; masked: boolean }) {
   const parts = [
     { label: 'Recebido no mês', amount: received, color: 'text-emerald-700', bar: 'bg-[#197958]' },
     { label: 'A vencer até o fim do mês', amount: upcoming, color: 'text-blue-700', bar: 'bg-[#386bcd]' },
@@ -329,12 +334,12 @@ function MonthlyReceipts({ received, upcoming, overdue }: { received: number; up
         {[...parts, { label: 'Total do mês', amount: total, color: 'text-slate-900' }].map(({ label, amount, color }) => (
           <div key={label} className="flex min-w-0 flex-col justify-between">
             <p className="text-xs font-medium text-slate-600">{label}</p>
-            <p data-number="secondary" className={cn('mt-1', color)}>{formatCurrency(amount)}</p>
+            <p data-number="secondary" className={cn('mt-1', color)}>{masked ? HIDDEN_AMOUNT : formatCurrency(amount)}</p>
           </div>
         ))}
       </div>
       <div aria-hidden="true" className="flex h-2 overflow-hidden rounded-full bg-slate-100">
-        {total > 0 && parts.map(({ label, amount, bar }) => (
+        {!masked && total > 0 && parts.map(({ label, amount, bar }) => (
           <span key={label} className={bar} style={{ width: `${100 * amount / total}%` }} />
         ))}
       </div>
@@ -432,6 +437,7 @@ function statusClass(color: QueueItem['statusColor']) {
 }
 
 function QueuePanel({
+  masked,
   title,
   items,
   totalItems,
@@ -445,6 +451,7 @@ function QueuePanel({
   onViewAll,
   renderActions,
 }: {
+  masked: boolean;
   title: string;
   items: QueueItem[];
   totalItems: number;
@@ -495,7 +502,7 @@ function QueuePanel({
                   </p>
                 </div>
                 <div className="flex shrink-0 items-center justify-between gap-3 sm:flex-col sm:items-end sm:gap-2.5">
-                  <p data-number="row" className="text-sm font-bold text-slate-900">{formatCurrency(item.amount)}</p>
+                  <p data-number="row" className="text-sm font-bold text-slate-900">{masked ? HIDDEN_AMOUNT : formatCurrency(item.amount)}</p>
                   <div className="flex flex-wrap items-center justify-end gap-2">
                     {renderActions(item)}
                   </div>
@@ -581,6 +588,25 @@ export default function CarteiraDashboardClient() {
   const [paymentSaving, setPaymentSaving] = useState(false);
   const [paymentError, setPaymentError] = useState('');
   const [financialStatementVersion, setFinancialStatementVersion] = useState(0);
+  const [masked, setMasked] = useState(false);
+
+  useEffect(() => {
+    try {
+      setMasked(localStorage.getItem(PRIVACY_KEY) === 'true');
+    } catch {
+      // O botão também funciona quando o navegador bloqueia o armazenamento.
+    }
+  }, []);
+
+  function toggleVisibility() {
+    const next = !masked;
+    setMasked(next);
+    try {
+      localStorage.setItem(PRIVACY_KEY, String(next));
+    } catch {
+      // Sem armazenamento, a escolha vale até sair da tela.
+    }
+  }
 
   useEffect(() => {
     if (!paymentItem || paymentMethod !== 'DINHEIRO' || financialAccountId !== null) return;
@@ -1041,6 +1067,10 @@ export default function CarteiraDashboardClient() {
 
   const hasChartData = chartData.datasets.some((dataset) => dataset.data.some((value) => toFiniteNumber(value) > 0));
   const hasEvolutionData = evolutionPoints.length > 0;
+  const displayCurrency = masked ? () => HIDDEN_AMOUNT : formatCurrency;
+  const displayPercent = masked ? () => '••••%' : formatPercent;
+  const visibilityLabel = masked ? 'Mostrar valores da carteira' : 'Ocultar valores da carteira';
+  const sensitiveAction = masked ? { disabled: true, title: 'Mostre os valores da carteira para continuar.' } : {};
   const hasMonthlyData = isForecast
     ? visibleForecast.some(point => point.value > 0)
     : chartView === 'profit' && monthlyProfitPoints.length > 0;
@@ -1073,19 +1103,31 @@ export default function CarteiraDashboardClient() {
               </span>
               Saldo disponível
             </div>
-            <p data-number="balance" className={cn(
-              'mt-4 break-words text-4xl font-bold tracking-[-0.04em] sm:text-5xl',
-              kpis.cashBalance < 0 ? 'text-rose-600' : 'text-slate-950',
-            )}>
-              {formatCurrency(kpis.cashBalance)}
-            </p>
+            <div className="mt-2.5 flex items-center gap-3 md:mt-4">
+              <p data-number="balance" className={cn(
+                'min-w-0 break-words text-4xl font-bold tracking-[-0.04em] sm:text-5xl',
+                !masked && kpis.cashBalance < 0 ? 'text-rose-600' : 'text-slate-950',
+              )}>
+                {displayCurrency(kpis.cashBalance)}
+              </p>
+              <button
+                type="button"
+                aria-label={visibilityLabel}
+                title={visibilityLabel}
+                className="relative shrink-0 rounded text-blue-700 before:absolute before:-inset-2.5 hover:text-blue-900 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-blue-700"
+                onClick={toggleVisibility}
+              >
+                {masked ? <Eye aria-hidden="true" size={22} /> : <EyeOff aria-hidden="true" size={22} />}
+              </button>
+            </div>
             <div className="mt-1.5 flex flex-wrap items-baseline gap-x-2 gap-y-1 text-sm font-medium text-slate-600">
               <span>Patrimônio projetado</span>
-              <span data-number="secondary" className="text-blue-700">{formatCurrency(projectedWealth)}</span>
+              <span data-number="secondary" className="text-blue-700">{displayCurrency(projectedWealth)}</span>
             </div>
             <div className="mt-5 flex flex-wrap items-center gap-3">
               <button
-                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50"
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-300 bg-white px-4 text-sm font-semibold text-slate-700 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-50"
+                {...sensitiveAction}
                 onClick={() => openCashAdjustmentModal({ onSuccess: () => void fetchDashboard(true) })}
                 type="button"
               >
@@ -1096,13 +1138,13 @@ export default function CarteiraDashboardClient() {
           </div>
 
           <div className="grid min-w-0 gap-2.5 sm:grid-cols-2">
-            <HeroStat label="Total já emprestado" value={formatCurrency(kpis.totalOriginated)} />
-            <HeroStat label="Dinheiro adicionado" value={formatCurrency(cashAdded)} />
-            <HeroStat label="Dinheiro retirado" value={formatCurrency(cashWithdrawn)} />
+            <HeroStat label="Total já emprestado" value={displayCurrency(kpis.totalOriginated)} />
+            <HeroStat label="Dinheiro adicionado" value={displayCurrency(cashAdded)} />
+            <HeroStat label="Dinheiro retirado" value={displayCurrency(cashWithdrawn)} />
             <div className="min-w-0 rounded-xl border border-slate-200 bg-slate-100 px-4 py-3">
               <p className="text-xs font-medium text-slate-600">Aporte líquido</p>
-              <p data-number="secondary" className={cn('mt-1 break-words text-lg font-bold tracking-tight', cashAdjustmentNet < 0 ? 'text-rose-600' : 'text-slate-950')}>
-                {formatCurrency(cashAdjustmentNet)}
+              <p data-number="secondary" className={cn('mt-1 break-words text-lg font-bold tracking-tight', !masked && cashAdjustmentNet < 0 ? 'text-rose-600' : 'text-slate-950')}>
+                {displayCurrency(cashAdjustmentNet)}
               </p>
             </div>
           </div>
@@ -1115,7 +1157,7 @@ export default function CarteiraDashboardClient() {
           icon={<Clock3 className="h-5 w-5" />}
           label="Vence hoje"
           onClick={() => goToInstallments({ period: 'today', status: 'pendente' })}
-          value={formatCurrency(data.dailySummary.dueToday.totalValue)}
+          value={displayCurrency(data.dailySummary.dueToday.totalValue)}
         />
         <DeadlineCard
           count={data.dailySummary.next7Days.count}
@@ -1123,7 +1165,7 @@ export default function CarteiraDashboardClient() {
           label="Próximos 7 dias"
           onClick={() => goToInstallments({ period: 'next7', status: 'pendente' })}
           tone="blue"
-          value={formatCurrency(data.dailySummary.next7Days.totalValue)}
+          value={displayCurrency(data.dailySummary.next7Days.totalValue)}
         />
         <DeadlineCard
           count={data.dailySummary.overdueThisMonth.count}
@@ -1131,44 +1173,45 @@ export default function CarteiraDashboardClient() {
           label="Vencido no mês"
           onClick={() => goToInstallments({ period: 'month_current', status: 'atrasado' })}
           tone="rose"
-          value={formatCurrency(data.dailySummary.overdueThisMonth.totalValue)}
+          value={displayCurrency(data.dailySummary.overdueThisMonth.totalValue)}
         />
       </section>
 
-      <FinancialAccountsPanel key={kpis.cashBalance} onMovementsChanged={() => setFinancialStatementVersion((current) => current + 1)} />
+      <FinancialAccountsPanel masked={masked} key={kpis.cashBalance} onMovementsChanged={() => setFinancialStatementVersion((current) => current + 1)} />
 
       <section className="portfolio-metrics grid gap-3 sm:grid-cols-2 min-[1560px]:grid-cols-4">
         <MetricCard
           icon={<BriefcaseBusiness className="h-5 w-5" />}
           label="Capital exposto"
           note="Valor do principal que ainda não retornou ao caixa. Não inclui juros futuros."
-          value={formatCurrency(kpis.totalLoaned)}
+          value={displayCurrency(kpis.totalLoaned)}
         />
         <MetricCard
           icon={<CircleDollarSign className="h-5 w-5" />}
           label="Total a receber"
           note="Soma do principal e dos juros de todas as parcelas ainda abertas."
-          detail={<><span data-number="row">{formatCurrency(kpis.contractedInterestOutstanding)}</span> em juros futuros</>}
+          detail={<><span data-number="row">{displayCurrency(kpis.contractedInterestOutstanding)}</span> em juros futuros</>}
           tone="slate"
-          value={formatCurrency(totalToReceive)}
+          value={displayCurrency(totalToReceive)}
         />
         <MetricCard
           icon={<CheckCircle2 className="h-5 w-5" />}
           label="Valor recebido"
-          detail={<><span data-number="row">{formatCurrency(kpis.receivedThisMonth)}</span> recebido no mês</>}
+          detail={<><span data-number="row">{displayCurrency(kpis.receivedThisMonth)}</span> recebido no mês</>}
           tone="emerald"
-          value={formatCurrency(kpis.totalReceived)}
+          value={displayCurrency(kpis.totalReceived)}
         />
         <MetricCard
           icon={<TrendingUp className="h-5 w-5" />}
           label="Lucro realizado"
           note="Somente juros efetivamente recebidos; principal devolvido não entra no lucro."
           tone="emerald"
-          value={formatCurrency(kpis.profitTotal)}
+          value={displayCurrency(kpis.profitTotal)}
         />
       </section>
 
       <MonthlyReceipts
+        masked={masked}
         received={kpis.receivedThisMonth}
         upcoming={chart?.points.at(-1)?.open ?? 0}
         overdue={data.dailySummary.overdueThisMonth.totalValue}
@@ -1198,14 +1241,14 @@ export default function CarteiraDashboardClient() {
                 <p className="text-xs font-semibold text-rose-700">Capital em risco</p>
                 <InfoHint text="Principal ainda não recebido dos empréstimos com pelo menos uma parcela vencida. Não inclui juros." />
               </div>
-              <p data-number="card" className="mt-1 break-words text-3xl font-bold tracking-tight text-rose-700">{formatCurrency(kpis.capitalAtRisk ?? 0)}</p>
+              <p data-number="card" className="mt-1 break-words text-3xl font-bold tracking-tight text-rose-700">{displayCurrency(kpis.capitalAtRisk ?? 0)}</p>
             </div>
             <div className="min-w-0 sm:border-l sm:border-rose-200 sm:pl-5">
               <div className="flex items-center gap-1.5">
                 <p className="text-xs font-semibold text-slate-500">Valor das parcelas vencidas</p>
                 <InfoHint text="Saldo das parcelas vencidas e não pagas, incluindo o principal e os juros previstos nelas." />
               </div>
-              <p data-number="card" className="mt-1 break-words text-2xl font-bold tracking-tight text-slate-900">{formatCurrency(totalOverdue)}</p>
+              <p data-number="card" className="mt-1 break-words text-2xl font-bold tracking-tight text-slate-900">{displayCurrency(totalOverdue)}</p>
             </div>
           </div>
           <div className="mt-5 grid gap-4 border-t border-rose-200 pt-4 sm:grid-cols-3">
@@ -1214,7 +1257,7 @@ export default function CarteiraDashboardClient() {
             <RiskStat
               label="Taxa de inadimplência"
               note="Capital em risco dividido pelo capital exposto em todos os empréstimos ativos."
-              value={formatPercent(kpis.delinquencyRate)}
+              value={displayPercent(kpis.delinquencyRate)}
             />
           </div>
         </article>
@@ -1223,34 +1266,34 @@ export default function CarteiraDashboardClient() {
           <div className="flex items-center gap-2 text-slate-900">
             <TrendingUp className="h-5 w-5 text-emerald-700" />
             <h2 className="font-bold">ROI do proprietário</h2>
-            <InfoHint text={`(Caixa + capital exposto + retirado − adicionado) ÷ total adicionado (${formatCurrency(data.cashAdjustment?.added ?? 0)}). Não inclui juros futuros.`} />
+            <InfoHint text={`(Caixa + capital exposto + retirado − adicionado) ÷ total adicionado (${displayCurrency(data.cashAdjustment?.added ?? 0)}). Não inclui juros futuros.`} />
           </div>
-          <p data-number="card" className="mt-3 text-3xl font-bold tracking-tight text-slate-900">{formatPercent(kpis.ownerRoiRate)}</p>
+          <p data-number="card" className="mt-3 text-3xl font-bold tracking-tight text-slate-900">{displayPercent(kpis.ownerRoiRate)}</p>
           <p className="mt-1 text-xs text-slate-500">
-            <span className={cn('font-semibold', kpis.ownerGain < 0 ? 'text-rose-700' : 'text-emerald-700')}>
-              <span data-number="row">{formatCurrency(kpis.ownerGain)}</span> de resultado líquido
+            <span className={cn('font-semibold', masked ? 'text-slate-500' : kpis.ownerGain < 0 ? 'text-rose-700' : 'text-emerald-700')}>
+              <span data-number="row">{displayCurrency(kpis.ownerGain)}</span> de resultado líquido
             </span>
             {' '}sobre o total aportado.
           </p>
           <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-slate-100 pt-4">
             <div>
               <p className="text-xs text-slate-500">Resultado líquido no mês</p>
-              <p data-number="secondary" className={cn('mt-1 font-bold', (monthlyNetResult ?? 0) < 0 ? 'text-rose-700' : 'text-emerald-700')}>
-                {monthlyNetResult == null ? '—' : formatCurrency(monthlyNetResult)}
+              <p data-number="secondary" className={cn('mt-1 font-bold', masked ? 'text-slate-500' : (monthlyNetResult ?? 0) < 0 ? 'text-rose-700' : 'text-emerald-700')}>
+                {monthlyNetResult == null ? '—' : displayCurrency(monthlyNetResult)}
               </p>
             </div>
             <div>
               <p className="text-xs text-slate-500">Retorno dos empréstimos</p>
-              <p data-number="secondary" className="mt-1 font-bold text-slate-900">{formatPercent(kpis.roiRate)}</p>
+              <p data-number="secondary" className="mt-1 font-bold text-slate-900">{displayPercent(kpis.roiRate)}</p>
             </div>
             <div>
               <p className="text-xs text-slate-500">Juros no mês</p>
-              <p data-number="secondary" className="mt-1 font-bold text-slate-900">{formatCurrency(kpis.profitThisMonth)}</p>
+              <p data-number="secondary" className="mt-1 font-bold text-slate-900">{displayCurrency(kpis.profitThisMonth)}</p>
             </div>
             <div>
               <p className="text-xs text-slate-500">Juros no mês anterior</p>
               <p data-number="secondary" className="mt-1 font-bold text-slate-900">
-                {monthlyProfitTrend?.previousValue != null ? formatCurrency(monthlyProfitTrend.previousValue) : '—'}
+                {monthlyProfitTrend?.previousValue != null ? displayCurrency(monthlyProfitTrend.previousValue) : '—'}
               </p>
             </div>
           </div>
@@ -1273,7 +1316,7 @@ export default function CarteiraDashboardClient() {
                 Capital perdido
                 <InfoHint text="Principal emprestado ainda não recuperado na data da baixa. Não inclui juros previstos." />
               </div>
-              <p data-number="secondary" className="mt-1 text-xl font-bold text-slate-900">{formatCurrency(kpis.lostPrincipal ?? 0)}</p>
+              <p data-number="secondary" className="mt-1 text-xl font-bold text-slate-900">{displayCurrency(kpis.lostPrincipal ?? 0)}</p>
             </div>
             <div>
               <p className="text-xs text-slate-500">Empréstimos perdidos</p>
@@ -1284,7 +1327,7 @@ export default function CarteiraDashboardClient() {
                 Capital perdido (%)
                 <InfoHint text="Capital perdido dividido pelo total já emprestado, considerando apenas o principal dos empréstimos liberados. Não inclui juros." />
               </div>
-              <p data-number="secondary" className="mt-1 text-xl font-bold text-slate-900">{formatPercent(lostCapitalRate)}</p>
+              <p data-number="secondary" className="mt-1 text-xl font-bold text-slate-900">{displayPercent(lostCapitalRate)}</p>
             </div>
           </div>
         </article>
@@ -1328,7 +1371,11 @@ export default function CarteiraDashboardClient() {
           </div>
 
           <div className="relative mt-4 h-[280px] min-w-0 sm:h-[320px]">
-            {chartView === 'movement' && hasChartData ? (
+            {masked ? (
+              <div className="flex h-full items-center justify-center gap-2 text-sm text-slate-500">
+                <EyeOff aria-hidden="true" size={18} /> Valores ocultos
+              </div>
+            ) : chartView === 'movement' && hasChartData ? (
               <Bar aria-label="Movimento mensal da carteira em reais" data={chartData} options={chartOptions} role="img" />
             ) : chartView === 'evolution' && hasEvolutionData ? (
               <Line aria-label="Evolução mensal do dinheiro investido e do capital com ganhos em reais" data={evolutionData} options={evolutionOptions} role="img" />
@@ -1350,7 +1397,7 @@ export default function CarteiraDashboardClient() {
               </div>
             )}
           </div>
-          {chartView === 'movement' ? (
+          {masked ? null : chartView === 'movement' ? (
             <div className="mt-3 flex flex-wrap gap-4 text-xs font-medium text-slate-500">
               <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-[#4F7EF7]" />Emprestado</span>
               <span className="inline-flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-[#4f8a70]" />Recebido</span>
@@ -1383,8 +1430,8 @@ export default function CarteiraDashboardClient() {
             <div className="mt-3 flex flex-wrap items-center justify-between gap-3 text-xs text-slate-500">
               <span>Mês atual: lucro realizado até hoje.</span>
               <span>
-                <span data-number="row">{formatCurrency(kpis.profitThisMonth)}</span> neste mês até agora, frente a{' '}
-                <span data-number="row">{formatCurrency(monthlyProfitTrend.previousValue)}</span> no mês anterior.
+                <span data-number="row">{displayCurrency(kpis.profitThisMonth)}</span> neste mês até agora, frente a{' '}
+                <span data-number="row">{displayCurrency(monthlyProfitTrend.previousValue)}</span> no mês anterior.
               </span>
             </div>
           ) : null}
@@ -1393,6 +1440,7 @@ export default function CarteiraDashboardClient() {
 
       <section className="grid gap-4 min-[1400px]:grid-cols-2">
         <QueuePanel
+          masked={masked}
           countClassName="text-slate-700"
           emptyIcon={<CalendarDays className="h-8 w-8 text-slate-300" />}
           emptyMessage="Nenhum vencimento próximo."
@@ -1403,7 +1451,8 @@ export default function CarteiraDashboardClient() {
           page={upcomingPage}
           renderActions={(item) => (
             <button
-              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+              {...sensitiveAction}
               onClick={() => openPaymentModal(item)}
               type="button"
             >
@@ -1417,6 +1466,7 @@ export default function CarteiraDashboardClient() {
         />
 
         <QueuePanel
+          masked={masked}
           countClassName="text-rose-700"
           emptyIcon={<CheckCircle2 className="h-8 w-8 text-emerald-400" />}
           emptyMessage="Nenhuma cobrança em atraso."
@@ -1428,7 +1478,8 @@ export default function CarteiraDashboardClient() {
           renderActions={(item) => (
             <>
               <button
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700"
+                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 px-3 py-2 text-xs font-semibold text-slate-600 transition hover:border-emerald-200 hover:bg-emerald-50 hover:text-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
+                {...sensitiveAction}
                 onClick={() => handleWhatsApp(item)}
                 type="button"
               >
@@ -1436,7 +1487,8 @@ export default function CarteiraDashboardClient() {
                 Cobrar
               </button>
               <button
-                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100"
+                className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-50 px-3 py-2 text-xs font-semibold text-emerald-700 transition hover:bg-emerald-100 disabled:cursor-not-allowed disabled:opacity-50"
+                {...sensitiveAction}
                 onClick={() => openPaymentModal(item)}
                 type="button"
               >
@@ -1451,7 +1503,7 @@ export default function CarteiraDashboardClient() {
         />
       </section>
 
-      <FinancialStatementPanel compact key={`${kpis.cashBalance}-${financialStatementVersion}`} />
+      <FinancialStatementPanel compact masked={masked} key={`${kpis.cashBalance}-${financialStatementVersion}`} />
 
       <ModalBase
         footer={(
