@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { InstallmentProgress, type LoanHistoryRow } from "../../../components/InstallmentProgress";
 import { StatusText } from "../../../components/StatusText";
 import { ArrowUpDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
@@ -80,6 +80,20 @@ export function ClientFinancialPanel({ financials, page, pageSize, onSortStatusC
   const values = summary.data;
   const pagination = history.data?.pagination;
   const sortStatus = history.data?.sortStatus;
+  const historyHeading = useRef<HTMLHeadingElement>(null);
+  const requestedPage = useRef<number | null>(null);
+
+  function changePage(nextPage: number) {
+    requestedPage.current = nextPage;
+    onPageChange(nextPage);
+  }
+
+  useEffect(() => {
+    if (requestedPage.current !== pagination?.page) return;
+    requestedPage.current = null;
+    historyHeading.current?.scrollIntoView({ block: "nearest", behavior: "instant" });
+  }, [pagination?.page]);
+
   const buttonClass = "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-slate-700 text-slate-400 hover:bg-slate-800 disabled:opacity-40";
   return (
     <div data-client-details className="w-full min-w-0 max-w-full cursor-auto space-y-3 overflow-hidden px-3 pb-3 pt-1 sm:px-4 sm:pb-4" aria-label="Resumo financeiro e histórico do cliente">
@@ -104,7 +118,7 @@ export function ClientFinancialPanel({ financials, page, pageSize, onSortStatusC
         </dl>
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-sm font-semibold text-slate-300">Histórico de empréstimos</h3>
+        <h3 ref={historyHeading} className="scroll-mt-20 text-sm font-semibold text-slate-300 md:scroll-mt-24">Histórico de empréstimos</h3>
         {(pagination?.totalItems ?? values?.loansCount ?? 0) > 5 ? <label className="hidden items-center gap-2 text-xs text-slate-400 md:flex">Por página
           <select value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))}
             className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-sm text-slate-300">
@@ -203,11 +217,11 @@ export function ClientFinancialPanel({ financials, page, pageSize, onSortStatusC
       </> : null}
       {pagination && pagination.totalPages > 1 ? <div className="flex flex-wrap items-center justify-end gap-2 text-xs text-slate-400">
         <nav aria-label="Paginação dos empréstimos" className="flex flex-wrap items-center gap-1">
-          <button className={buttonClass} aria-label="Primeira página de empréstimos" disabled={history.loading || !pagination || pagination.page <= 1} onClick={() => onPageChange(1)}><ChevronFirst className="h-4 w-4" /></button>
-          <button className={buttonClass} aria-label="Página anterior de empréstimos" disabled={history.loading || !pagination || pagination.page <= 1} onClick={() => onPageChange(Math.max(1, (pagination?.page ?? page) - 1))}><ChevronLeft className="h-4 w-4" /></button>
+          <button className={buttonClass} aria-label="Primeira página de empréstimos" disabled={history.loading || pagination.page <= 1} onClick={() => changePage(1)}><ChevronFirst className="h-4 w-4" /></button>
+          <button className={buttonClass} aria-label="Página anterior de empréstimos" disabled={history.loading || pagination.page <= 1} onClick={() => changePage(pagination.page - 1)}><ChevronLeft className="h-4 w-4" /></button>
           <span className="px-1" aria-live="polite">Página {pagination?.page ?? page} de {pagination?.totalPages ?? "…"}</span>
-          <button className={buttonClass} aria-label="Próxima página de empréstimos" disabled={history.loading || !pagination || pagination.page >= pagination.totalPages} onClick={() => onPageChange((pagination?.page ?? page) + 1)}><ChevronRight className="h-4 w-4" /></button>
-          <button className={buttonClass} aria-label="Última página de empréstimos" disabled={history.loading || !pagination || pagination.page >= pagination.totalPages} onClick={() => onPageChange(pagination?.totalPages ?? 1)}><ChevronLast className="h-4 w-4" /></button>
+          <button className={buttonClass} aria-label="Próxima página de empréstimos" disabled={history.loading || pagination.page >= pagination.totalPages} onClick={() => changePage(pagination.page + 1)}><ChevronRight className="h-4 w-4" /></button>
+          <button className={buttonClass} aria-label="Última página de empréstimos" disabled={history.loading || pagination.page >= pagination.totalPages} onClick={() => changePage(pagination.totalPages)}><ChevronLast className="h-4 w-4" /></button>
         </nav>
       </div> : null}
     </div>
