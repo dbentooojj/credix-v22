@@ -3,6 +3,7 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
 import {
   CheckCircle2,
+  CalendarDays,
   Clock,
   AlertTriangle,
   Search,
@@ -433,6 +434,7 @@ export function ParcelasClient() {
     const monthIso = businessDate.slice(0, 7);
     const paidThisMonth = payments.filter((payment) => String(payment.paymentDate).slice(0, 7) === monthIso);
     const pending = enriched.filter((i) => i.uiStatus === "Pendente");
+    const dueToday = pending.filter((i) => toIsoDateOnly(i.due_date) === businessDate && i.outstandingAmount > 0);
     const overdue = enriched.filter((i) => i.uiStatus === "Atrasado");
 
     return {
@@ -440,6 +442,8 @@ export function ParcelasClient() {
       receivedCount: paidThisMonth.length,
       pendingValue: pending.reduce((s, i) => s + i.outstandingAmount, 0),
       pendingCount: pending.length,
+      dueTodayValue: dueToday.reduce((sum, i) => sum + i.outstandingAmount, 0),
+      dueTodayCount: dueToday.length,
       overdueValue: overdue.reduce((s, i) => s + i.outstandingAmount, 0),
       overdueCount: overdue.length,
     };
@@ -578,7 +582,7 @@ export function ParcelasClient() {
       {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{loadError} <button type="button" className="ml-2 underline" onClick={() => void fetchData()}>Tentar novamente</button></div>}
 
       {/* KPIs */}
-      <div className="mobile-metrics mb-6 grid grid-cols-1 gap-3 sm:grid-cols-3 sm:gap-4">
+      <div className="mobile-metrics mb-6 grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
         {/* Recebido no mês */}
         <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
           <div className="absolute inset-x-0 top-0 h-0.5 bg-emerald-500" />
@@ -616,6 +620,19 @@ export function ParcelasClient() {
           <p className="mt-1 hidden text-xs font-semibold text-slate-500 sm:block">
             <AlertTriangle className="inline h-3 w-3 mr-1 text-red-500" />
             {loading ? "..." : `${kpis.overdueCount} parcela(s) em atraso`}
+          </p>
+        </div>
+        {/* Vence hoje */}
+        <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
+          <div className="absolute inset-x-0 top-0 h-0.5 bg-blue-500" />
+          <div className="flex items-start justify-between">
+            <p className="text-xs font-semibold text-slate-400">Vence hoje</p>
+            <CalendarDays className="h-5 w-5 text-blue-500" />
+          </div>
+          <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-sky-400">{loading ? "..." : formatCurrency(kpis.dueTodayValue)}</p>
+          <p className="mt-1 hidden text-xs font-semibold text-slate-500 sm:block">
+            <CalendarDays className="inline h-3 w-3 mr-1 text-blue-500" />
+            {loading ? "..." : kpis.dueTodayCount === 1 ? "1 parcela pendente" : `${kpis.dueTodayCount} parcelas pendentes`}
           </p>
         </div>
       </div>
