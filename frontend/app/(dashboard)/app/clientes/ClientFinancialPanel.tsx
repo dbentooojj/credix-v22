@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 import { StatusText } from "../../../components/StatusText";
 import { ArrowUpDown, ChevronFirst, ChevronLast, ChevronLeft, ChevronRight } from "lucide-react";
 
-type Summary = { totalLoaned: number; totalReceived: number; realizedProfit: number; totalOpen: number; loansCount: number; settledLoansCount: number };
+type Summary = {
+  totalLoaned: number; totalReceived: number; realizedProfit: number; totalOpen: number;
+  openPrincipal: number; openInterest: number; loansCount: number; settledLoansCount: number;
+};
 type History = {
   rows: Array<{ loanId: string; startDate: string; principal: number; received: number; open: number; status: string; returnAmount: number; returnPercent: number; returnBasis: "REALIZADO" | "PREVISTO"; realizedProfit: number; remainingProfit: number; installmentsCount: number; paidInstallmentsCount: number; remainingInstallmentsCount: number; installmentMinAmount: number; installmentMaxAmount: number }>;
   pagination: { page: number; pageSize: number; totalItems: number; totalPages: number };
@@ -13,6 +16,38 @@ type Result<T> = { clientId: string; data?: T; error?: string; loading: boolean 
 const money = (value: number) => new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" }).format(value);
 const statuses: Record<string, string> = { PENDENTE: "Pendente", EM_DIA: "Em dia", ATRASADO: "Atrasado", QUITADO: "Quitado", PERDIDO: "Perdido" };
 export type LoanStatusSort = "QUITADO" | "EM_DIA" | "ATRASADO";
+
+function InstallmentProgress({ loan }: { loan: History["rows"][number] }) {
+  const { installmentsCount: total, paidInstallmentsCount: paid, remainingInstallmentsCount: remaining } = loan;
+  if (total <= 0) return <span className="text-xs text-slate-500">Sem parcelas</span>;
+
+  const percent = (paid / total) * 100;
+  const fixedAmount = Math.abs(loan.installmentMaxAmount - loan.installmentMinAmount) <= 0.01;
+  const paidText = paid === 1 ? "1 paga" : `${paid} pagas`;
+  const remainingText = remaining === 1 ? "1 restante" : `${remaining} restantes`;
+
+  return (
+    <div className="space-y-0.5 text-right tabular-nums">
+      <div className="font-semibold">
+        {fixedAmount ? `${total}× de ${money(loan.installmentMaxAmount)}` : `${total} parcelas`}
+      </div>
+      {!fixedAmount && (
+        <div className="text-[11px] text-slate-500">{money(loan.installmentMinAmount)} a {money(loan.installmentMaxAmount)}</div>
+      )}
+      <div className="ml-auto flex w-32 max-w-full items-center gap-1.5">
+        <div role="progressbar" aria-label="Parcelas pagas" aria-valuemin={0} aria-valuemax={total}
+          aria-valuenow={paid} aria-valuetext={`${paid} de ${total} parcelas pagas`}
+          className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-400/30">
+          <div className="h-full rounded-full bg-emerald-700" style={{ width: `${percent}%` }} />
+        </div>
+        <span className="w-9 text-[11px] font-semibold text-slate-700">{Math.round(percent)}%</span>
+      </div>
+      <div className="text-[11px] leading-tight text-slate-600">
+        {paid === total ? "Todas pagas" : loan.status === "PERDIDO" ? paidText : `${paidText} · ${remainingText}`}
+      </div>
+    </div>
+  );
+}
 
 async function read<T>(url: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal, cache: "no-store" });
@@ -70,21 +105,22 @@ export function ClientFinancialPanel({ financials, page, pageSize, onSortStatusC
       {summary.loading ? <p role="status" className="text-sm text-slate-400">Carregando resumo financeiro...</p> : null}
       {summary.error ? <p role="alert" className="text-sm text-red-400">{summary.error} <button onClick={retry} className="underline">Tentar novamente</button></p> : null}
       {values ? (
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-3 xl:grid-cols-6">
+        <dl className="grid grid-cols-2 gap-y-4 py-3 md:grid-cols-4" aria-label="Resumo financeiro">
           {([
-            ["Total emprestado", money(values.totalLoaned), false],
-            ["Total recebido", money(values.totalReceived), true],
-            ["Lucro realizado", money(values.realizedProfit), values.realizedProfit >= 0],
-            ["Total em aberto", money(values.totalOpen), false],
-            ["Quantidade de empréstimos", values.loansCount, false],
-            ["Empréstimos quitados", values.settledLoansCount, true],
-          ] as const).map(([label, value, positive]) => (
-            <div key={label} className="min-w-0 py-2">
-              <div className="text-xs text-slate-400">{label}</div>
-              <div className={`mt-1 break-words text-sm font-bold tabular-nums ${positive ? "text-emerald-500" : label === "Lucro realizado" ? "text-red-400" : "text-slate-300"}`}>{value}</div>
+            ["Total emprestado", values.totalLoaned, values.loansCount === 1 ? "1 empréstimo" : `${values.loansCount} empréstimos`, "text-slate-900"],
+            ["Total recebido", values.totalReceived, values.settledLoansCount === 1 ? "1 quitado" : `${values.settledLoansCount} quitados`, "text-emerald-500"],
+            ["Lucro realizado", values.realizedProfit, `${money(values.openInterest)} a realizar`, values.realizedProfit < 0 ? "text-red-400" : "text-emerald-500"],
+            ["Capital em aberto", values.openPrincipal, `${money(values.totalReceived - values.realizedProfit)} recuperados`, "text-slate-900"],
+          ] as const).map(([label, value, detail, color]) => (
+            <div key={label} className="min-w-0 border-[var(--reading-line)] max-md:odd:pr-2 max-md:even:border-l max-md:even:pl-3 md:px-3 md:first:pl-0 md:last:pr-0 md:[&+div]:border-l xl:px-5">
+              <dt className="text-xs text-slate-600">{label}</dt>
+              <dd className="mt-1 break-words tabular-nums">
+                <span className={`block text-base font-bold ${color}`}>{money(value)}</span>
+                <span className="mt-1 block text-xs text-slate-600">{detail}</span>
+              </dd>
             </div>
           ))}
-        </div>
+        </dl>
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-slate-300">Histórico de empréstimos</h3>
@@ -121,17 +157,7 @@ export function ClientFinancialPanel({ financials, page, pageSize, onSortStatusC
                 <td className="px-2 py-2">{loan.startDate.split("-").reverse().join("/")}</td>
                 <td className="px-2 py-2 text-right tabular-nums">{money(loan.principal)}</td>
                 <td className="px-2 py-2 text-right tabular-nums">
-                  <div className="font-semibold text-slate-300">{Math.abs(loan.installmentMaxAmount - loan.installmentMinAmount) <= 0.01
-                    ? `${loan.installmentsCount}x de ${money(loan.installmentMaxAmount)}`
-                    : `${loan.installmentsCount} parcelas`}</div>
-                  {Math.abs(loan.installmentMaxAmount - loan.installmentMinAmount) > 0.01 ? <div className="text-[10px] text-slate-400">
-                    {money(loan.installmentMinAmount)} a {money(loan.installmentMaxAmount)}
-                  </div> : null}
-                  <div className="text-[10px] text-slate-500">{loan.remainingInstallmentsCount === 0
-                    ? "Todas pagas"
-                    : loan.paidInstallmentsCount === 0
-                      ? `${loan.remainingInstallmentsCount} restantes`
-                      : `${loan.remainingInstallmentsCount} restantes · ${loan.paidInstallmentsCount} pagas`}</div>
+                  <InstallmentProgress loan={loan} />
                 </td>
                 <td className="px-2 py-2 text-right tabular-nums">
                   <div className="font-semibold text-emerald-500">{loan.returnPercent.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</div>
@@ -164,21 +190,9 @@ export function ClientFinancialPanel({ financials, page, pageSize, onSortStatusC
                   </div>
                   <div className="min-w-0 text-right">
                     <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Parcelas</dt>
-                    <dd className="mt-1 break-words text-sm font-semibold tabular-nums text-slate-700">
-                      {Math.abs(loan.installmentMaxAmount - loan.installmentMinAmount) <= 0.01
-                        ? `${loan.installmentsCount}x de ${money(loan.installmentMaxAmount)}`
-                        : `${loan.installmentsCount} parcelas`}
+                    <dd className="mt-1 break-words text-sm text-slate-700">
+                      <InstallmentProgress loan={loan} />
                     </dd>
-                    {Math.abs(loan.installmentMaxAmount - loan.installmentMinAmount) > 0.01 ? (
-                      <div className="mt-0.5 break-words text-[10px] text-slate-400">{money(loan.installmentMinAmount)} a {money(loan.installmentMaxAmount)}</div>
-                    ) : null}
-                    <div className="mt-0.5 break-words text-[10px] text-slate-500">
-                      {loan.remainingInstallmentsCount === 0
-                        ? "Todas pagas"
-                        : loan.paidInstallmentsCount === 0
-                          ? `${loan.remainingInstallmentsCount} restantes`
-                          : `${loan.remainingInstallmentsCount} restantes · ${loan.paidInstallmentsCount} pagas`}
-                    </div>
                   </div>
                   <div className="min-w-0">
                     <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Retorno</dt>

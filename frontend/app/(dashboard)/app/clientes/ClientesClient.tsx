@@ -3,7 +3,7 @@
 import { Fragment, useState, useEffect, useMemo, useCallback, type MouseEvent } from "react";
 import { ClientFinancialPanel, useClientFinancials, type LoanStatusSort } from "./ClientFinancialPanel";
 import { ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass } from "../../../components/ModalBase";
-import { FilterBar } from "../../../components/FilterBar";
+import styles from "./ClientFilters.module.css";
 import { MobileDataCard, MobileDataCardRow } from "../../../components/MobileDataCard";
 import { StatusText } from "../../../components/StatusText";
 import { PageHeader } from "../../../components/PageHeader";
@@ -15,7 +15,9 @@ import {
   CheckCircle2Icon,
   ClockIcon,
   AlertTriangleIcon,
-  FilterXIcon,
+  Search,
+  ArrowDown,
+  ArrowUp,
   ChevronLeftIcon,
   ChevronRightIcon,
   ArrowUpDownIcon,
@@ -41,6 +43,42 @@ type ClientOverview = Debtor & {
   uiStatus: string; loansCount: number; overdueCount: number; pendingCount: number;
   maxOverdueDays: number; openTotal: number; overdueTotal: number; score: number; totalDueCount: number;
 };
+
+type Situation = "Todos" | "Em aberto" | "Atrasado" | "Quitado";
+
+function matchesStatus(client: ClientOverview, filter: Situation) {
+  switch (filter) {
+    case "Todos": return true;
+    case "Em aberto": return client.openTotal > 0;
+    case "Atrasado": return client.overdueTotal > 0;
+    case "Quitado": return client.uiStatus === "Quitado";
+  }
+}
+
+const orders = [
+  { field: "name", asc: "Nome A–Z", desc: "Nome Z–A" },
+  { field: "openTotal", desc: "Maior em aberto", asc: "Menor em aberto" },
+  { field: "overdueTotal", desc: "Maior valor vencido" },
+  { field: "maxOverdueDays", desc: "Maior atraso" },
+  { field: "overdueCount", desc: "Mais vencidas", asc: "Menos vencidas" },
+  { field: "uiStatus", asc: "Status A–Z", desc: "Status Z–A" },
+  { field: "document", asc: "Documento" },
+  { field: "phone", asc: "Telefone" },
+] as const;
+
+type SortField = typeof orders[number]["field"];
+const sortOptions = orders.flatMap(({ field, ...directions }) =>
+  Object.entries(directions).map(([dir, label]) => ({ field, dir, label, key: field + "-" + dir }))
+);
+
+function normalized(text?: string | null) {
+  return (text ?? "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+function sortValue(client: ClientOverview, field: SortField) {
+  if (field === "document") return (client.document || client.cpf || "").replace(/\D/g, "");
+  return client[field] ?? "";
+}
 
 function situationText(debtor: ClientOverview) {
   if (debtor.overdueCount > 0) return debtor.overdueCount + (debtor.overdueCount === 1 ? " parcela vencida" : " parcelas vencidas");
@@ -80,20 +118,25 @@ function formatPhone(value: any) {
 }
 
 function getScoreIndicator(score: number) {
-  if (score >= 850) return { textClass: "text-emerald-700", label: "Risco baixo" };
-  if (score >= 700) return { textClass: "text-yellow-800", label: "Risco moderado" };
-  if (score >= 550) return { textClass: "text-orange-800", label: "Risco médio" };
-  return { textClass: "text-rose-700", label: "Risco alto" };
+  if (score >= 850) return { barClass: "bg-emerald-700", label: "Risco baixo" };
+  if (score >= 700) return { barClass: "bg-yellow-600", label: "Risco moderado" };
+  if (score >= 550) return { barClass: "bg-orange-600", label: "Risco médio" };
+  return { barClass: "bg-rose-700", label: "Risco alto" };
 }
 
 function CredixScore({ debtor }: { debtor: ClientOverview }) {
   if (!(debtor.totalDueCount > 0)) return <span className="text-xs text-slate-600">Sem histórico</span>;
 
-  const score = Number(debtor.score);
-  const { textClass, label } = getScoreIndicator(Number.isFinite(score) ? score : 0);
+  const score = Math.min(1000, Math.max(0, Number(debtor.score) || 0));
+  const { barClass, label } = getScoreIndicator(score);
   return (
-    <span className="inline-flex flex-col">
-      <strong className={`text-base font-bold tabular-nums ${textClass}`}>{debtor.score}</strong>
+    <span className="inline-flex max-w-full flex-col gap-0.5">
+      <span className="flex items-center gap-2 md:justify-center">
+        <strong className="text-base font-bold tabular-nums text-slate-900">{score}</strong>
+        <span aria-hidden="true" className="h-1.5 w-14 overflow-hidden rounded-full bg-slate-400/30">
+          <span className={`block h-full rounded-full ${barClass}`} style={{ width: `${score / 10}%` }} />
+        </span>
+      </span>
       <span className="text-xs font-normal text-slate-600">{label}</span>
     </span>
   );
@@ -103,7 +146,7 @@ export function ClientesClient() {
   const toast = useToast();
   const [debtors, setDebtors] = useState<ClientOverview[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [expandedId, setExpandedId] = useState<string | null>(null);
   const [historyPage, setHistoryPage] = useState(1);
@@ -121,7 +164,7 @@ export function ClientesClient() {
   function handleClientRowClick(event: MouseEvent<HTMLElement>, id: string | number) {
     // Buttons retain their own action; interacting with the open history must
     // never collapse the mobile card or toggle the row twice.
-    if ((event.target as Element).closest("button, a, input, select, textarea, [data-client-details]")) return;
+    if ((event.target as Element).closest("button, a, input, select, textarea, [data-client-details], [data-client-score]")) return;
     toggleClient(id);
   }
 
@@ -146,15 +189,13 @@ export function ClientesClient() {
 
   // Filtros
   const [search, setSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState("Todos");
-  const [sortBy, setSortBy] = useState("name");
-  const [sortDir, setSortDir] = useState<"asc" | "desc">("asc");
+  const [statusFilter, setStatusFilter] = useState<Situation>("Todos");
+  const [sort, setSort] = useState(sortOptions[0]);
   const [page, setPage] = useState(1);
   const pageSize = 10;
 
   // Modal state
   const [showFormModal, setShowFormModal] = useState(false);
-  const [showDeleteModal, setShowDeleteModal] = useState(false);
   const [editingDebtor, setEditingDebtor] = useState<Debtor | null>(null);
   const [deletingDebtor, setDeletingDebtor] = useState<Debtor | null>(null);
   const [saving, setSaving] = useState(false);
@@ -167,14 +208,14 @@ export function ClientesClient() {
   const fetchData = useCallback(async () => {
     try {
       setLoading(true);
-      setError(null);
+      setLoadError(null);
       const response = await fetch("/api/tables/debtors/overview", { cache: "no-store" });
       const body = await readJsonOrThrow<{ data?: ClientOverview[] }>(response, "Falha ao carregar dados dos clientes.");
       if (!Array.isArray(body?.data)) throw new Error("Resposta inválida ao carregar clientes.");
       setDebtors(body.data);
       setExpandedId(null);
     } catch (err: any) {
-      setError(err instanceof Error ? err.message : "Falha ao carregar dados dos clientes.");
+      setLoadError(err instanceof Error ? err.message : "Falha ao carregar dados dos clientes.");
     } finally {
       setLoading(false);
     }
@@ -199,9 +240,8 @@ export function ClientesClient() {
     setShowFormModal(true);
   }
 
-  function openDeleteModal(d: Debtor) {
-    setDeletingDebtor(d);
-    setShowDeleteModal(true);
+  function openDeleteModal(client: Debtor) {
+    setDeletingDebtor(client);
   }
 
   async function handleSaveClient() {
@@ -224,79 +264,52 @@ export function ClientesClient() {
       toast.success(editingDebtor ? "Cliente atualizado com sucesso." : "Cliente cadastrado com sucesso.");
     } catch (err: any) {
       const message = err instanceof Error ? err.message : "Não foi possível salvar o cliente.";
-      setError(message);
       toast.error(message, "Falha ao salvar cliente");
     } finally { setSaving(false); }
   }
 
   async function handleDeleteClient() {
-    if (!deletingDebtor) return;
+    if (!deletingDebtor || saving) return;
     const debtorName = deletingDebtor.name || `#${deletingDebtor.id}`;
     setSaving(true);
     try {
       const response = await fetch(`/api/records/debtors/${deletingDebtor.id}`, { method: "DELETE" });
+      if (response.status === 409) {
+        throw new Error("Este cliente não pode ser excluído porque possui histórico.");
+      }
       if (!response.ok) {
         throw new Error(await readApiMessage(response, "Não foi possível excluir o cliente."));
       }
-      setShowDeleteModal(false); setDeletingDebtor(null);
+      setDeletingDebtor(null);
       await fetchData();
-      toast.success(`Cliente ${debtorName} excluido com sucesso.`);
+      toast.success(`Cliente ${debtorName} excluído com sucesso.`);
     } catch (err: any) {
       const message = err instanceof Error ? err.message : "Não foi possível excluir o cliente.";
-      setShowDeleteModal(false);
       setDeletingDebtor(null);
-      setError(message);
       toast.error(message, "Falha ao excluir cliente");
     } finally { setSaving(false); }
   }
 
-  const enrichedDebtors = debtors;
-
-  // Aplicação de Filtros e Ordenação
   const filteredAndSorted = useMemo(() => {
-    let result = [...enrichedDebtors];
-
-    if (statusFilter !== "Todos") {
-      result = result.filter((d) => d.uiStatus === statusFilter);
-    }
-
-    if (search.trim()) {
-      const s = search.toLowerCase();
-      result = result.filter((d) =>
-        `${d.name || ""} ${d.phone || ""} ${d.document || d.cpf || ""} ${d.email || ""}`
-          .toLowerCase()
-          .includes(s)
+    const query = normalized(search);
+    const digits = /^[\d\s().+/-]+$/.test(query) ? query.replace(/\D/g, "") : "";
+    const result = debtors.filter((client) => {
+      if (!matchesStatus(client, statusFilter)) return false;
+      if (!query || normalized(client.name).includes(query) || normalized(client.email).includes(query)) return true;
+      return !!digits && [client.phone, client.document || client.cpf].some(
+        (value) => value?.replace(/\D/g, "").includes(digits)
       );
-    }
-
-    result.sort((a, b) => {
-      let valA: any = a[sortBy as keyof typeof a];
-      let valB: any = b[sortBy as keyof typeof b];
-
-      if (sortBy === "open_total") {
-        valA = a.openTotal;
-        valB = b.openTotal;
-      } else if (sortBy === "overdue_count") {
-        valA = a.overdueCount;
-        valB = b.overdueCount;
-      } else if (sortBy === "document") {
-        valA = (a.document || a.cpf || "").replace(/\D/g, "");
-        valB = (b.document || b.cpf || "").replace(/\D/g, "");
-      } else if (sortBy === "status") {
-        valA = a.uiStatus;
-        valB = b.uiStatus;
-      } else if (sortBy === "name" || sortBy === "phone") {
-        valA = String(valA || "").toLowerCase();
-        valB = String(valB || "").toLowerCase();
-      }
-
-      if (valA < valB) return sortDir === "asc" ? -1 : 1;
-      if (valA > valB) return sortDir === "asc" ? 1 : -1;
-      return 0;
     });
 
-    return result;
-  }, [enrichedDebtors, search, statusFilter, sortBy, sortDir]);
+    return result.sort((a, b) => {
+      const left = sortValue(a, sort.field);
+      const right = sortValue(b, sort.field);
+      const comparison = typeof left === "number" && typeof right === "number"
+        ? left - right
+        : String(left).localeCompare(String(right), "pt-BR", { sensitivity: "base" });
+      return sort.dir === "asc" ? comparison : -comparison;
+    });
+  }, [debtors, search, statusFilter, sort]);
 
   // Paginação
   const totalPages = Math.max(1, Math.ceil(filteredAndSorted.length / pageSize));
@@ -304,31 +317,61 @@ export function ClientesClient() {
   const startIdx = (currentPageSafe - 1) * pageSize;
   const pageRows = filteredAndSorted.slice(startIdx, startIdx + pageSize);
 
-  useEffect(() => { setExpandedId(null); setPage(1); }, [search, statusFilter, sortBy, sortDir]);
+  useEffect(() => { setExpandedId(null); setPage(1); }, [search, statusFilter, sort]);
   useEffect(() => { setExpandedId(null); }, [currentPageSafe]);
 
-  // KPIs
-  const totalDebtors = enrichedDebtors.length;
-  const activeDebtors = enrichedDebtors.filter((d) => d.uiStatus === "Ativo").length;
-  const inactiveDebtors = enrichedDebtors.filter((d) => String(d.status || "").toLowerCase() === "inativo").length;
-  const overdueDebtors = enrichedDebtors.filter((d) => d.uiStatus === "Atrasado").length;
+  const metrics = useMemo(() => {
+    // Cadastro ativo e saldo devedor são independentes.
+    const active = debtors.filter((d) => d.status?.toLowerCase() === "ativo").length;
+    const open = debtors.filter((d) => matchesStatus(d, "Em aberto"));
+    const overdue = debtors.filter((d) => matchesStatus(d, "Atrasado"));
+    const settled = debtors.filter((d) => matchesStatus(d, "Quitado"));
+    return [
+      {
+        filter: "Todos", label: "Total de clientes", count: debtors.length,
+        detail: active === 1 ? "1 cadastro ativo" : `${active} cadastros ativos`,
+        icon: UsersIcon, bar: "bg-[#4F7EF7]", color: "text-slate-100",
+      },
+      {
+        filter: "Em aberto", label: "Com saldo em aberto", count: open.length,
+        detail: `${formatCurrency(open.reduce((sum, d) => sum + d.openTotal, 0))} em aberto`,
+        icon: ClockIcon, bar: "bg-emerald-500", color: "text-emerald-400",
+      },
+      {
+        filter: "Atrasado", label: "Em atraso", count: overdue.length,
+        detail: `${formatCurrency(overdue.reduce((sum, d) => sum + d.overdueTotal, 0))} vencidos`,
+        icon: AlertTriangleIcon, bar: "bg-red-500", color: "text-red-400",
+      },
+      {
+        filter: "Quitado", label: "Quitados", count: settled.length,
+        detail: "Sem saldo devedor",
+        icon: CheckCircle2Icon, bar: "bg-slate-500", color: "text-slate-100",
+      },
+    ] as const;
+  }, [debtors]);
 
-  function toggleSort(field: string) {
-    if (sortBy === field) {
-      setSortDir((d) => (d === "asc" ? "desc" : "asc"));
-    } else {
-      setSortBy(field);
-      setSortDir("asc");
-    }
+  function selectMetric(filter: Situation) {
+    setSearch("");
+    setStatusFilter(filter === statusFilter ? "Todos" : filter);
+    setPage(1);
+    setExpandedId(null);
   }
 
-  function renderSortIcon(field: string) {
-    if (sortBy !== field) return <ArrowUpDownIcon className="h-3 w-3 opacity-40 ml-1 inline" />;
-    return <ArrowUpDownIcon className="h-3 w-3 opacity-100 ml-1 inline text-blue-500" />;
+  function toggleSort(field: SortField) {
+    const next = sortOptions.find((option) =>
+      option.field === field && (sort.field !== field || option.dir !== sort.dir)
+    );
+    if (next) setSort(next);
+  }
+
+  function renderSortIcon(field: SortField) {
+    if (sort.field !== field) return <ArrowUpDownIcon className="h-3 w-3 opacity-40 ml-1 inline" />;
+    const Arrow = sort.dir === "asc" ? ArrowUp : ArrowDown;
+    return <Arrow className="h-3 w-3 ml-1 inline text-blue-500" />;
   }
 
   return (
-    <div className="mobile-page w-full max-w-[90rem] mx-auto pb-24 lg:pb-8">
+    <div className="mobile-page clients-page w-full max-w-[90rem] mx-auto pb-24 lg:pb-8">
       <PageHeader
         title="Clientes"
         actions={(
@@ -338,95 +381,56 @@ export function ClientesClient() {
         )}
       />
 
-      {error && <div role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{error} <button type="button" className="ml-2 underline" onClick={() => void fetchData()}>Recarregar dados</button></div>}
+      {loadError && <div role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{loadError} <button type="button" className="ml-2 underline" onClick={() => void fetchData()}>Recarregar dados</button></div>}
 
       {/* KPIs */}
       <div className="mobile-metrics mb-6 grid grid-cols-1 gap-3 sm:gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
-          <div className="absolute inset-x-0 top-0 h-0.5 bg-[#4F7EF7]" />
-          <UsersIcon className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-xs font-semibold text-slate-400">Total de clientes</p>
-          <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-slate-100">{loading ? "..." : totalDebtors}</p>
-        </div>
-        <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
-          <div className="absolute inset-x-0 top-0 h-0.5 bg-emerald-500" />
-          <CheckCircle2Icon className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-xs font-semibold text-slate-400">Clientes ativos</p>
-          <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-emerald-400">{loading ? "..." : activeDebtors}</p>
-        </div>
-        <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
-          <div className="absolute inset-x-0 top-0 h-0.5 bg-slate-500" />
-          <ClockIcon className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-xs font-semibold text-slate-400">Clientes inativos</p>
-          <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-slate-100">{loading ? "..." : inactiveDebtors}</p>
-        </div>
-        <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
-          <div className="absolute inset-x-0 top-0 h-0.5 bg-red-500" />
-          <AlertTriangleIcon className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-xs font-semibold text-slate-400">Com atraso</p>
-          <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-red-400">{loading ? "..." : overdueDebtors}</p>
-        </div>
+        {metrics.map(({ filter, label, count, detail, icon: Icon, bar, color }) => (
+          <div key={filter} className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm">
+            <div className={`absolute inset-x-0 top-0 h-0.5 ${bar}`} />
+            <Icon aria-hidden="true" className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
+            <p className="text-xs font-semibold text-slate-400">
+              <button
+                type="button"
+                aria-pressed={statusFilter === filter}
+                aria-label={loading ? label : `${label}: ${count}, ${detail}`}
+                onClick={() => selectMetric(filter)}
+                className="text-left after:absolute after:inset-0 after:rounded-lg md:after:rounded-2xl hover:after:bg-blue-600/5"
+              >
+                {label}
+              </button>
+            </p>
+            <p className={`mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold ${color}`}>{loading ? "..." : count}</p>
+            <span className="mt-1 block break-words text-xs text-slate-600 tabular-nums">{loading ? "..." : detail}</span>
+          </div>
+        ))}
       </div>
 
       {/* Filtros */}
       <div className="mobile-list-section mb-6 rounded-2xl border border-slate-800/60 bg-slate-950/80 p-3 sm:p-5 lg:p-6 shadow-xl backdrop-blur-sm">
-        <FilterBar className="grid grid-cols-1 md:grid-cols-12 md:gap-4 gap-4 mb-5" active={[statusFilter !== "Todos" && statusFilter, sortBy !== "name" && "Ordenação personalizada"]} search={<>
-          <div className="md:col-span-4">
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Buscar</label>
+        <div className={styles.toolbar}>
+          <label className={styles.search}>
+            <Search size={18} aria-hidden="true" />
             <input
-              type="text"
-              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-[#4F7EF7] focus:outline-none focus:ring-2 focus:ring-[#4F7EF7]/15 transition"
-              placeholder="Nome, telefone ou documento"
+              type="search"
+              aria-label="Buscar por nome, CPF ou telefone"
+              placeholder="Buscar por nome, CPF ou telefone"
               value={search}
-              onChange={(e) => setSearch(e.target.value)}
+              onChange={(event) => setSearch(event.target.value)}
             />
-          </div> </>}>
-          <div className="md:col-span-3">
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Status</label>
+          </label>
+          <label className={styles.sort}>
+            <ArrowUpDownIcon size={18} aria-hidden="true" />
             <select
-              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value)}
+              aria-label="Ordenar por"
+              value={sort.key}
+              onChange={(event) => setSort(sortOptions.find((option) => option.key === event.target.value) ?? sortOptions[0])}
             >
-              <option value="Todos">Todos</option>
-              <option value="Ativo">Ativo</option>
-              <option value="Inativo">Inativo</option>
-              <option value="Atrasado">Atrasado</option>
-              <option value="Quitado">Quitado</option>
+              {sortOptions.map((option) => <option key={option.key} value={option.key}>{option.label}</option>)}
             </select>
-          </div>
-          <div className="md:col-span-3">
-            <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Ordenar por</label>
-            <select
-              className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none"
-              value={sortBy}
-              onChange={(e) => {
-                setSortBy(e.target.value);
-                setSortDir("asc");
-              }}
-            >
-              <option value="name">Nome</option>
-              <option value="document">Documento</option>
-              <option value="phone">Telefone</option>
-              <option value="open_total">Maior em aberto</option>
-              <option value="overdue_count">Parcelas em atraso</option>
-              <option value="status">Status</option>
-            </select>
-          </div>
-          <div className="md:col-span-2 md:self-end">
-            <button
-              onClick={() => {
-                setSearch("");
-                setStatusFilter("Todos");
-                setSortBy("name");
-                setSortDir("asc");
-              }}
-              className="flex w-full h-[38px] items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-800 text-sm font-medium text-slate-300 transition-colors hover:bg-slate-700"
-            >
-              <FilterXIcon className="h-4 w-4" /> Limpar filtros
-            </button>
-          </div>
-        </FilterBar>
+            <ChevronDownIcon size={16} aria-hidden="true" />
+          </label>
+        </div>
 
         {/* Tabela */}
         <div className="hidden overflow-x-auto border-y border-slate-800 md:block">
@@ -445,17 +449,17 @@ export function ClientesClient() {
                 </th>
                 <th
                   className="px-4 py-3 cursor-pointer hover:bg-slate-800 transition-colors"
-                  onClick={() => toggleSort("status")}
+                  onClick={() => toggleSort("uiStatus")}
                 >
-                  Status {renderSortIcon("status")}
+                  Status {renderSortIcon("uiStatus")}
                 </th>
-                <th className="px-4 py-3 cursor-pointer" onClick={() => toggleSort("overdue_count")}>Situação {renderSortIcon("overdue_count")}</th>
+                <th className="px-4 py-3 cursor-pointer" onClick={() => toggleSort("overdueCount")}>Situação {renderSortIcon("overdueCount")}</th>
                 <th className="px-4 py-3 text-center">Índice Credix</th>
                 <th
                   className="px-4 py-3 text-right cursor-pointer hover:bg-slate-800 transition-colors"
-                  onClick={() => toggleSort("open_total")}
+                  onClick={() => toggleSort("openTotal")}
                 >
-                  Total em aberto {renderSortIcon("open_total")}
+                  Total em aberto {renderSortIcon("openTotal")}
                 </th>
                 <th className="px-4 py-3 text-right">Ações</th>
               </tr>
@@ -502,7 +506,7 @@ export function ClientesClient() {
                           <div className="text-xs text-red-400/80">{debtor.maxOverdueDays} {debtor.maxOverdueDays === 1 ? "dia" : "dias"} em atraso</div>
                         )}
                       </td>
-                      <td className="px-4 py-3 text-center">
+                      <td data-client-score className="cursor-default px-4 py-3 text-center">
                         <CredixScore debtor={debtor} />
                       </td>
                       <td className="px-4 py-3 text-right">
@@ -608,7 +612,7 @@ export function ClientesClient() {
                       )}
                       className="bg-slate-50"
                     />
-                    <div>
+                    <div data-client-score className="cursor-default">
                       <MobileDataCardRow
                         label="Índice Credix"
                         value={<CredixScore debtor={debtor} />}
@@ -674,10 +678,16 @@ export function ClientesClient() {
       </ModalBase>
 
       {/* ===== MODAL: EXCLUIR CLIENTE ===== */}
-      <ModalBase icon={Trash2Icon} open={showDeleteModal} onClose={() => setShowDeleteModal(false)} title="Confirmar exclusão" subtitle={`Deseja excluir "${deletingDebtor?.name || "este cliente"}"?`}
-        footer={<><ModalBtnGhost onClick={() => setShowDeleteModal(false)} disabled={saving}>Cancelar</ModalBtnGhost><ModalBtnPrimary variant="red" onClick={handleDeleteClient} disabled={saving}>{saving ? "Excluindo..." : "Excluir cliente"}</ModalBtnPrimary></>}
+      <ModalBase icon={Trash2Icon} open={!!deletingDebtor} onClose={() => setDeletingDebtor(null)}
+        title="Confirmar exclusão" subtitle={`Deseja excluir "${deletingDebtor?.name || "este cliente"}"?`}
+        footer={<>
+          <ModalBtnGhost onClick={() => setDeletingDebtor(null)} disabled={saving}>Cancelar</ModalBtnGhost>
+          <ModalBtnPrimary variant="red" onClick={handleDeleteClient} disabled={saving}>
+            {saving ? "Excluindo..." : "Excluir cliente"}
+          </ModalBtnPrimary>
+        </>}
       >
-        <p className="text-sm text-slate-400">Esta ação não pode ser desfeita. O cliente e seu histórico serão removidos permanentemente.</p>
+        <p className="text-sm text-slate-400">A exclusão do cadastro é permanente e não pode ser desfeita.</p>
       </ModalBase>
     </div>
   );

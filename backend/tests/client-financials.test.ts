@@ -88,7 +88,7 @@ after(async () => {
 test("resumo e histórico vazios são retornados como zero", async () => {
   const result = await get(`tables/debtors/${emptyId}/financial-summary`);
   assert.equal(result.status, 200);
-  assert.deepEqual(result.body.data, { totalLoaned: 0, totalReceived: 0, realizedProfit: 0, totalOpen: 0, loansCount: 0, settledLoansCount: 0 });
+  assert.deepEqual(result.body.data, { totalLoaned: 0, totalReceived: 0, realizedProfit: 0, totalOpen: 0, openPrincipal: 0, openInterest: 0, loansCount: 0, settledLoansCount: 0 });
   const history = await get(`tables/debtors/${emptyId}/loans`);
   assert.deepEqual(history.body.rows, []);
   assert.deepEqual(history.body.pagination, { page: 1, pageSize: 5, totalItems: 0, totalPages: 1 });
@@ -96,7 +96,7 @@ test("resumo e histórico vazios são retornados como zero", async () => {
 
 test("um empréstimo quitado mostra lucro realizado separado do principal", async () => {
   const result = await get(`tables/debtors/${singleId}/financial-summary`);
-  assert.deepEqual(result.body.data, { totalLoaned: 100, totalReceived: 120, realizedProfit: 20, totalOpen: 0, loansCount: 1, settledLoansCount: 1 });
+  assert.deepEqual(result.body.data, { totalLoaned: 100, totalReceived: 120, realizedProfit: 20, totalOpen: 0, openPrincipal: 0, openInterest: 0, loansCount: 1, settledLoansCount: 1 });
   const history = await get(`tables/debtors/${singleId}/loans`);
   assert.equal(history.body.rows[0].returnAmount, 20);
   assert.equal(history.body.rows[0].returnPercent, 20);
@@ -113,7 +113,7 @@ test("um empréstimo quitado mostra lucro realizado separado do principal", asyn
 test("mais de 100 contratos somam pagamentos parciais e descontos conforme os relatórios", async () => {
   const result = await get(`tables/debtors/${manyId}/financial-summary`);
   assert.equal(result.status, 200);
-  assert.deepEqual(result.body.data, { totalLoaned: 10600, totalReceived: 9585, realizedProfit: 1585, totalOpen: 3120, loansCount: 106, settledLoansCount: 54 });
+  assert.deepEqual(result.body.data, { totalLoaned: 10600, totalReceived: 9585, realizedProfit: 1585, totalOpen: 3120, openPrincipal: 2600, openInterest: 520, loansCount: 106, settledLoansCount: 54 });
   const report = await get("reports/loans?startDate=0001-01-01&endDate=2090-01-01");
   assert.equal(report.status, 200);
   assert.equal(report.body.summary.receivedInPeriod, result.body.data.totalReceived + 120);
@@ -199,7 +199,7 @@ test("estorno remove recebimento e lucro, reabrindo o saldo sem duplicar valores
   const response = await fetch(`${baseUrl}/api/payments/installments/${paidInstallmentId}/revert`, { method: "POST", headers: { cookie } });
   assert.equal(response.status, 200);
   const result = await get(`tables/debtors/${singleId}/financial-summary`);
-  assert.deepEqual(result.body.data, { totalLoaned: 100, totalReceived: 0, realizedProfit: 0, totalOpen: 120, loansCount: 1, settledLoansCount: 0 });
+  assert.deepEqual(result.body.data, { totalLoaned: 100, totalReceived: 0, realizedProfit: 0, totalOpen: 120, openPrincipal: 100, openInterest: 20, loansCount: 1, settledLoansCount: 0 });
   const history = await get(`tables/debtors/${singleId}/loans`);
   assert.equal(history.body.rows[0].status, "ATRASADO");
   assert.equal(history.body.rows[0].returnAmount, 20);

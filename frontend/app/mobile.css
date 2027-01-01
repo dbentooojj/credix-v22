@@ -147,7 +147,6 @@
 
 @media (max-width: 767px) {
   .mobile-record [data-client-details] { padding-inline: 0; border-top: 1px solid var(--reading-line); padding-top: 14px; }
-  .dashboard-theme .mobile-record [data-client-details] > .grid:first-child > div { background: transparent !important; border-radius: 0; padding: 6px 0; }
   .mobile-record [data-client-details] button { min-width: 44px; min-height: 44px; }
   .mobile-record [data-client-details] .text-emerald-500 { color: #08765b; }
 }

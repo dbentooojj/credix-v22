@@ -71,7 +71,10 @@ export async function getClientFinancialSummary(ownerUserId: number, clientId: n
   return prisma.$transaction(async (tx) => {
     await requireClient(ownerUserId, clientId, tx);
     const today = todayIso();
-    const summary = { totalLoaned: 0, totalReceived: 0, realizedProfit: 0, totalOpen: 0, loansCount: 0, settledLoansCount: 0 };
+    const summary = {
+      totalLoaned: 0, totalReceived: 0, realizedProfit: 0, totalOpen: 0,
+      openPrincipal: 0, loansCount: 0, settledLoansCount: 0,
+    };
     let cursor = 0;
     // A full aggregate needs every contract, but only a bounded batch is held in
     // memory. No contract list is sent with the summary or reloaded on page changes.
@@ -84,12 +87,13 @@ export async function getClientFinancialSummary(ownerUserId: number, clientId: n
       summary.totalReceived = round2(summary.totalReceived + report.summary.receivedInPeriod);
       summary.realizedProfit = round2(summary.realizedProfit + report.summary.profitInPeriod);
       summary.totalOpen = round2(summary.totalOpen + report.summary.openPortfolioAtEnd);
+      summary.openPrincipal = round2(summary.openPrincipal + report.summary.openPrincipalAtEnd);
       summary.loansCount += loans.length;
       summary.settledLoansCount += report.portfolioStatus.items.find((item) => item.status === "QUITADO")?.count ?? 0;
       cursor = loans[loans.length - 1].id;
       if (loans.length < 100) break;
     }
-    return summary;
+    return { ...summary, openInterest: round2(summary.totalOpen - summary.openPrincipal) };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 });
 }
 

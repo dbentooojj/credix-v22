@@ -176,6 +176,7 @@ test("calcula snapshot de emprestimos, inadimplencia e csv", () => {
   assert.equal(report.summary.receivedInPeriod, 60);
   assert.equal(report.summary.profitInPeriod, 10);
   assert.equal(report.summary.openPortfolioAtEnd, 320);
+  assert.equal(report.summary.openPrincipalAtEnd, 250);
   assert.equal(report.summary.overduePortfolioAtEnd, 320);
   assert.equal(report.summary.delinquencyRateAtEnd, 100);
   assert.equal(report.summary.roiAccumulatedToEnd, 3.33);
@@ -210,6 +211,8 @@ test("perda sai do saldo vencido na data da baixa e permanece no historico", () 
   });
 
   assert.equal(before.summary.overduePortfolioAtEnd, 120);
+  assert.equal(before.summary.openPrincipalAtEnd, 100);
+  assert.equal(after.summary.openPrincipalAtEnd, 0);
   assert.equal(before.exportRows[0].status, "ATRASADO");
   assert.equal(after.summary.overduePortfolioAtEnd, 0);
   assert.equal(after.summary.openPortfolioAtEnd, 0);
@@ -231,6 +234,7 @@ test("acréscimo recebido depois de pagamento parcial não altera o lucro do pag
   });
   assert.equal(before.summary.profitInPeriod, 125);
   assert.equal(before.summary.openPortfolioAtEnd, 500);
+  assert.equal(before.summary.openPrincipalAtEnd, 375);
   const after = buildLoansReport(loans, installments, payments, {
     startDate: "2026-03-01", endDate: "2026-03-31", loanStatus: "all", groupBy: "month",
   });

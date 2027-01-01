@@ -216,6 +216,9 @@ img, video { max-width: 100%; height: auto; display: block; }
 /* Prevent horizontal scroll */
 html, body { overflow-x: hidden; max-width: 100vw; }
 
+/* Mantém a largura dos cards quando o filtro deixa a lista sem rolagem. */
+html:has(.clients-page) { scrollbar-gutter: stable; }
+
 /* Focus-visible ring for accessibility */
 *:focus-visible {
   outline: 2px solid var(--color-primary);

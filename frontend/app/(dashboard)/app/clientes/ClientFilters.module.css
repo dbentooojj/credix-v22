@@ -1,0 +1,54 @@
+.toolbar {
+  margin-bottom: 1.25rem;
+  font-size: .875rem;
+  color: var(--color-text-primary);
+  display: flex;
+  align-items: center;
+  gap: .75rem;
+}
+
+.search, .sort {
+  position: relative;
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.search { flex: 1; max-width: 34rem; margin-right: auto; }
+.sort { width: 14rem; }
+.toolbar svg { flex: none; }
+.toolbar label svg { position: absolute; left: .85rem; pointer-events: none; }
+.toolbar label svg:last-child { left: auto; right: .75rem; }
+
+.toolbar input, .toolbar select {
+  width: 100%;
+  min-width: 0;
+  height: 2.8rem;
+  border-radius: .75rem;
+  padding-inline: .85rem;
+  border: 1px solid #8a9db2;
+  background-color: var(--reading-inset);
+  color: inherit;
+}
+
+.toolbar input, .toolbar select { padding-left: 2.5rem; }
+.sort select { appearance: none; padding-right: 2rem; cursor: pointer; }
+.toolbar :is(input, select):focus:not(:focus-visible) { outline: none; }
+.toolbar :is(input, select):focus-visible {
+  outline: 2px solid #526378;
+  outline-offset: -2px;
+}
+
+@media (max-width: 767px) {
+  .toolbar { margin-bottom: 1rem; gap: .5rem; }
+  .toolbar input, .toolbar select { background: var(--reading-panel); border-radius: 9px; min-height: 44px; }
+}
+
+@media (max-width: 600px) {
+  .toolbar { display: grid; grid-template-columns: minmax(0, 1fr); }
+  .search, .sort { margin: 0; max-width: none; width: 100%; }
+}
+
+@media (max-width: 375px) {
+  .search input::placeholder { font-size: .8125rem; }
+}

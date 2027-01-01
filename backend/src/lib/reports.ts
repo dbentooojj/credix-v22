@@ -148,6 +148,7 @@ export type LoansReportSummary = {
   receivedInPeriod: number;
   profitInPeriod: number;
   openPortfolioAtEnd: number;
+  openPrincipalAtEnd: number;
   overduePortfolioAtEnd: number;
   delinquencyRateAtEnd: number;
   roiAccumulatedToEnd: number;
@@ -212,6 +213,7 @@ type NormalizedLoanSnapshot = {
   profitToEnd: number;
   profitInPeriod: number;
   openAtEnd: number;
+  openPrincipalAtEnd: number;
   overdueAtEnd: number;
   overdueInstallmentsAtEnd: number;
   totalOutstandingAtEnd: number;
@@ -754,12 +756,14 @@ export function buildLoansReport(
     let profitToEnd = 0;
     let profitInPeriod = 0;
     let openAtEnd = 0;
+    let openPrincipalAtEnd = 0;
     let overdueAtEnd = 0;
     let overdueInstallmentsAtEnd = 0;
 
     loanInstallments.forEach((installment) => {
       const installmentPayments = paymentsByInstallment.get(String(installment.id)) ?? [];
       let paidByEnd = 0;
+      let principalPaidByEnd = 0;
       let feesChargedByEnd = 0;
 
       installmentPayments.forEach((payment) => {
@@ -770,6 +774,7 @@ export function buildLoansReport(
         receivedToEnd = round2(receivedToEnd + payment.amount);
 
         const paymentSplit = resolveInstallmentPaymentSplit(installment, loan, payment.amount, payment.lateFeeAmount);
+        principalPaidByEnd = round2(principalPaidByEnd + paymentSplit.principalAmount);
         profitToEnd = round2(profitToEnd + paymentSplit.interestAmount);
 
         if (isIsoWithinRange(payment.paymentDate, filters.startDate, filters.endDate)) {
@@ -783,6 +788,10 @@ export function buildLoansReport(
       const effectiveAmountAtEnd = round2(installment.amount - (installment.lateFeeAmount ?? 0) + feesChargedByEnd);
       const outstandingAtEnd = round2(Math.max(effectiveAmountAtEnd - paidByEnd, 0));
       if (outstandingAtEnd <= EPSILON) return;
+
+      const principalDue = resolveInstallmentDueSplit(installment, loan).principalAmount;
+      const principalLeft = Math.min(outstandingAtEnd, Math.max(0, principalDue - principalPaidByEnd));
+      openPrincipalAtEnd = round2(openPrincipalAtEnd + principalLeft);
 
       if (installment.dueDate < filters.endDate) {
         overdueAtEnd = round2(overdueAtEnd + outstandingAtEnd);
@@ -827,6 +836,7 @@ export function buildLoansReport(
       profitToEnd,
       profitInPeriod,
       openAtEnd,
+      openPrincipalAtEnd,
       overdueAtEnd,
       overdueInstallmentsAtEnd,
       totalOutstandingAtEnd: round2(openAtEnd),
@@ -929,6 +939,7 @@ export function buildLoansReport(
       receivedInPeriod: round2(paymentEvents.reduce((sum, event) => sum + event.received, 0)),
       profitInPeriod: round2(paymentEvents.reduce((sum, event) => sum + event.profit, 0)),
       openPortfolioAtEnd,
+      openPrincipalAtEnd: round2(filteredSnapshots.reduce((sum, snapshot) => sum + snapshot.openPrincipalAtEnd, 0)),
       overduePortfolioAtEnd,
       delinquencyRateAtEnd: openPortfolioAtEnd > EPSILON
         ? round2((overduePortfolioAtEnd / openPortfolioAtEnd) * 100)
