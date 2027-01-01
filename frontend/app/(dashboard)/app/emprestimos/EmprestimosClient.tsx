@@ -2739,13 +2739,13 @@ export function EmprestimosClient() {
             </>
           )}
         >
-          <FinancialAccountSelect accounts={financialAccounts} value={financialAccountId} onChange={setFinancialAccountId} label="Conta de origem" />
-          {financialAccountId && <p className="mt-2 text-sm text-slate-500">Saldo após empréstimo: {((financialAccounts.find((account) => account.id === financialAccountId)?.balance ?? 0) - parseCurrencyInput(formPrincipal)).toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</p>}
-          <p className="text-sm text-slate-500">
-            {hasExistingPendingSchedule
-              ? "Novo empréstimo: a agenda atualizada será aberta no WhatsApp."
-              : "Primeiro empréstimo: a agenda será aberta no WhatsApp."}
-          </p>
+          <FinancialAccountSelect
+            accounts={financialAccounts}
+            value={financialAccountId}
+            onChange={setFinancialAccountId}
+            label="Conta de origem"
+            showBalanceHint={false}
+          />
         </ModalBase>
       ) : null}
 

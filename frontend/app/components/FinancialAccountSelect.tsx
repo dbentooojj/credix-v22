@@ -40,8 +40,9 @@ export function useFinancialAccounts() {
   return { accounts, loading, refresh };
 }
 
-export function FinancialAccountSelect({ accounts, value, onChange, label = "Conta financeira" }: {
+export function FinancialAccountSelect({ accounts, value, onChange, label = "Conta financeira", showBalanceHint = true }: {
   accounts: FinancialAccount[]; value: number | null; onChange: (id: number | null) => void; label?: string;
+  showBalanceHint?: boolean;
 }) {
   const selected = accounts.find((account) => account.id === value);
   return <ModalField label={label}>
@@ -49,6 +50,6 @@ export function FinancialAccountSelect({ accounts, value, onChange, label = "Con
       <option value="">Selecione uma conta</option>
       {accounts.filter((account) => !account.archived).map((account) => <option key={account.id} value={account.id}>{account.name} · {account.balance.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</option>)}
     </select>
-    {selected && <span className="mt-1 block text-xs text-slate-500">Saldo disponível: {selected.balance.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span>}
+    {showBalanceHint && selected && <span className="mt-1 block text-xs text-slate-500">Saldo disponível: {selected.balance.toLocaleString("pt-BR", { style: "currency", currency: "BRL" })}</span>}
   </ModalField>;
 }
