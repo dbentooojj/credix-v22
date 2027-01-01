@@ -1349,7 +1349,6 @@ export function EmprestimosClient() {
       writeOffReason: selectedLoan.write_off_reason,
       writtenOffPrincipal: toFiniteNumber(selectedLoan.written_off_principal),
       writtenOffReceivable: toFiniteNumber(selectedLoan.written_off_receivable),
-      startDate: formatDatePtBr(selectedLoan.start_date || selectedLoan.date),
       firstDueDate: formatDatePtBr(
         selectedLoan.first_due_date || selectedLoan.due_date || selectedLoan.installments[0]?.due_date || selectedLoan.installments[0]?.dueDate,
       ),
@@ -1492,6 +1491,9 @@ export function EmprestimosClient() {
 
   function renderLoanActions(loan: EnrichedLoan, layout: "mobile" | "desktop") {
     const buttonClass = "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors md:h-8 md:w-8 md:rounded-lg";
+    const detailColors = layout === "mobile"
+      ? "border-transparent bg-transparent"
+      : "border-slate-700 bg-slate-800 text-slate-300 hover:border-blue-500 hover:text-blue-300";
     const editColors = layout === "mobile"
       ? "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
       : "border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20";
@@ -1502,7 +1504,7 @@ export function EmprestimosClient() {
       <div className="flex items-center justify-end gap-2">
         <button type="button" title="Detalhes" aria-label={`Detalhes do empréstimo #${loan.id}`} aria-haspopup="dialog"
           onClick={() => openViewModal(loan)}
-          className={`${buttonClass} border-slate-700 bg-slate-800 text-slate-300 hover:border-blue-500 hover:text-blue-300`}>
+          className={`${buttonClass} ${detailColors}`}>
           <Eye aria-hidden="true" className="h-4 w-4" />
         </button>
         {loan.canEdit && (
@@ -2335,13 +2337,12 @@ export function EmprestimosClient() {
               <div className="space-y-5 py-4">
                 <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
                   {[
-                    ["Data de início", selectedLoanView.startDate],
+                    ["Criado em", selectedLoanView.createdAt],
                     ["Primeiro vencimento", selectedLoanView.firstDueDate],
                     ["Frequência", selectedLoanView.paymentFrequencyLabel],
                     ["Plano", `${selectedLoanView.installmentsCount} × ${formatCurrency(selectedLoanView.installmentAmount)}`],
                     [selectedLoanView.interestTypeLabel, selectedLoanView.rateValue],
                     ["Juros do contrato", formatCurrency(selectedLoanView.totalInterest)],
-                    ["Criado em", selectedLoanView.createdAt],
                     ...(selectedLoanView.debtorDocument !== "-" ? [["Documento do cliente", selectedLoanView.debtorDocument]] : []),
                   ].map(([label, value]) => <div key={label}><dt className="text-xs text-[#526079]">{label}</dt><dd className="mt-0.5 font-medium text-slate-900">{value}</dd></div>)}
                 </dl>

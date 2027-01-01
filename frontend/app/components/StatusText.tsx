@@ -10,6 +10,7 @@ function statusColor(status: string) {
     case "converted":
       return "text-emerald-700";
     case "atrasado":
+    case "perdido":
     case "discarded":
       return "text-rose-700";
     case "pendente":

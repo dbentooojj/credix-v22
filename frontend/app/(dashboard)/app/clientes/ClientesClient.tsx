@@ -155,6 +155,19 @@ export function ClientesClient() {
   const [historyStatusSort, setHistoryStatusSort] = useState<LoanStatusSort | null>(null);
   const financials = useClientFinancials(expandedId, historyPage, historyPageSize, historyStatusSort);
 
+  useEffect(() => {
+    if (historyPageSize === 5) return;
+    const desktop = window.matchMedia("(min-width: 768px)");
+    function resetMobileHistory() {
+      if (desktop.matches) return;
+      setHistoryPageSize(5);
+      setHistoryPage(1);
+    }
+    resetMobileHistory();
+    desktop.addEventListener("change", resetMobileHistory);
+    return () => desktop.removeEventListener("change", resetMobileHistory);
+  }, [historyPageSize]);
+
   function toggleClient(id: string | number) {
     setExpandedId((current) => current === String(id) ? null : String(id));
     setHistoryPage(1);

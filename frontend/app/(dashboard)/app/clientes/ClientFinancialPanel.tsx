@@ -18,6 +18,14 @@ const money = (value: number) => new Intl.NumberFormat("pt-BR", { style: "curren
 const statuses: Record<string, string> = { PENDENTE: "Pendente", EM_DIA: "Em dia", ATRASADO: "Atrasado", QUITADO: "Quitado", PERDIDO: "Perdido" };
 export type LoanStatusSort = "QUITADO" | "EM_DIA" | "ATRASADO";
 
+function ReturnPercent({ value }: { value: number }) {
+  return (
+    <span className={value < 0 ? "text-rose-700" : "text-emerald-500"}>
+      {value.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%
+    </span>
+  );
+}
+
 async function read<T>(url: string, signal: AbortSignal): Promise<T> {
   const response = await fetch(url, { signal, cache: "no-store" });
   const body = await response.json();
@@ -42,7 +50,11 @@ export function useClientFinancials(clientId: string | null, page: number, pageS
   useEffect(() => {
     if (!clientId) return;
     const controller = new AbortController();
-    setHistory((current) => ({ clientId, data: current.clientId === clientId ? current.data : undefined, loading: true }));
+    setHistory((current) => ({
+      clientId,
+      data: current.clientId === clientId && current.data?.pagination.pageSize === pageSize ? current.data : undefined,
+      loading: true,
+    }));
     read<History>(`/api/tables/debtors/${encodeURIComponent(clientId)}/loans?page=${page}&pageSize=${pageSize}${sortStatus ? `&sortStatus=${sortStatus}` : ""}`, controller.signal)
       .then((data) => { if (!controller.signal.aborted) setHistory({ clientId, data: { ...data, sortStatus }, loading: false }); })
       .catch((error) => {
@@ -93,7 +105,7 @@ export function ClientFinancialPanel({ financials, page, pageSize, onSortStatusC
       ) : null}
       <div className="flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-slate-300">Histórico de empréstimos</h3>
-        {(pagination?.totalItems ?? values?.loansCount ?? 0) > 5 ? <label className="flex items-center gap-2 text-xs text-slate-400">Por página
+        {(pagination?.totalItems ?? values?.loansCount ?? 0) > 5 ? <label className="hidden items-center gap-2 text-xs text-slate-400 md:flex">Por página
           <select value={pageSize} onChange={(event) => onPageSizeChange(Number(event.target.value))}
             className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1 text-sm text-slate-300">
             <option value={5}>5</option><option value={10}>10</option>
@@ -129,7 +141,7 @@ export function ClientFinancialPanel({ financials, page, pageSize, onSortStatusC
                   <InstallmentProgress loan={loan} />
                 </td>
                 <td className="px-2 py-2 text-right tabular-nums">
-                  <div className="font-semibold text-emerald-500">{loan.returnPercent.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%</div>
+                  <div className="font-semibold"><ReturnPercent value={loan.returnPercent} /></div>
                   <div className="text-[10px] text-slate-400">{money(loan.returnAmount)} · {loan.returnBasis === "REALIZADO" ? "realizado" : "lucro total"}</div>
                   {loan.returnBasis === "PREVISTO" ? <div className="text-[10px] text-slate-500">
                     {money(loan.realizedProfit)} realizado · {money(loan.remainingProfit)} a receber
@@ -165,8 +177,8 @@ export function ClientFinancialPanel({ financials, page, pageSize, onSortStatusC
                   </div>
                   <div className="min-w-0">
                     <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Retorno</dt>
-                    <dd className="mt-1 text-sm font-semibold tabular-nums text-emerald-500">
-                      {loan.returnPercent.toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}%
+                    <dd className="mt-1 text-sm font-semibold tabular-nums">
+                      <ReturnPercent value={loan.returnPercent} />
                     </dd>
                     <div className="mt-0.5 break-words text-[10px] text-slate-400">{money(loan.returnAmount)} · {loan.returnBasis === "REALIZADO" ? "realizado" : "lucro total"}</div>
                     {loan.returnBasis === "PREVISTO" ? (
@@ -177,10 +189,12 @@ export function ClientFinancialPanel({ financials, page, pageSize, onSortStatusC
                     <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total recebido</dt>
                     <dd className="mt-1 break-words text-sm font-semibold tabular-nums text-emerald-500">{money(loan.received)}</dd>
                   </div>
-                  <div className="col-span-2 min-w-0 border-t border-slate-200 pt-3">
-                    <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Saldo em aberto</dt>
-                    <dd className={`mt-1 break-words text-sm font-semibold tabular-nums ${loan.status === "ATRASADO" ? "text-red-400" : "text-slate-700"}`}>{money(loan.open)}</dd>
-                  </div>
+                  {loan.open !== 0 && (
+                    <div className="col-span-2 min-w-0 border-t border-slate-200 pt-3">
+                      <dt className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Saldo em aberto</dt>
+                      <dd className={`mt-1 break-words text-sm font-semibold tabular-nums ${loan.status === "ATRASADO" ? "text-red-400" : "text-slate-700"}`}>{money(loan.open)}</dd>
+                    </div>
+                  )}
                 </dl>
               </article>
             ))}
