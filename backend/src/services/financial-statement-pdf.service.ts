@@ -1,5 +1,6 @@
 import PDFDocument from "pdfkit";
 import { DEFAULT_TIME_ZONE } from "../lib/date-time";
+import { sumStatementAmounts } from "./statement-totals.service";
 
 export type StatementMovement = {
   date: Date;
@@ -11,6 +12,7 @@ export type StatementMovement = {
 };
 
 type StatementPdfInput = {
+  hideTransfers?: boolean;
   startDate: string;
   endDate: string;
   accountName: string;
@@ -64,8 +66,7 @@ export function renderFinancialStatementPdf(input: StatementPdfInput): PDFKit.PD
   doc.text(input.accountName, left + 260, y, { width: width - 260, height: 30, ellipsis: true });
   y += 43;
 
-  const incomeCents = input.movements.filter((row) => row.type === "income").reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
-  const expenseCents = input.movements.filter((row) => row.type === "expense").reduce((sum, row) => sum + Math.round(row.amount * 100), 0);
+  const { incomeCents, expenseCents, dailyCents } = sumStatementAmounts(input.movements);
   const summaries = [
     { label: "ENTRADAS", value: money(incomeCents / 100), color: colors.green },
     { label: "SAÍDAS", value: money(expenseCents / 100), color: colors.red },
@@ -80,6 +81,11 @@ export function renderFinancialStatementPdf(input: StatementPdfInput): PDFKit.PD
     doc.font("Helvetica-Bold").fontSize(14).fillColor(summary.color).text(summary.value, x + 11, y + 31, { width: cardWidth - 22, lineBreak: false, ellipsis: true });
   });
   y += 82;
+  if (input.hideTransfers) {
+    const note = "Este extrato exclui transferências internas e seus estornos.";
+    doc.font("Helvetica").fontSize(9).fillColor(colors.muted).text(note, left, y - 8, { width });
+    y += 16;
+  }
 
   const groups = new Map<string, StatementMovement[]>();
   input.movements.forEach((movement) => {
@@ -90,10 +96,10 @@ export function renderFinancialStatementPdf(input: StatementPdfInput): PDFKit.PD
   });
 
   const drawGroupHeader = (day: string, rows: StatementMovement[], continued = false) => {
-    const dailyCents = rows.reduce((sum, row) => sum + (row.type === "income" ? 1 : -1) * Math.round(row.amount * 100), 0);
+    const balance = (dailyCents[day] ?? 0) / 100;
     doc.roundedRect(left, y, width, 31, 6).fill(colors.paleBlue);
     doc.font("Helvetica-Bold").fontSize(10).fillColor(colors.navy).text(`${displayDate(day)}${continued ? " (continuação)" : ""}`, left + 10, y + 9, { width: 305, lineBreak: false });
-    doc.font("Helvetica").fontSize(8.5).fillColor(colors.muted).text(`${rows.length} movimentações  |  Saldo ${money(dailyCents / 100)}`, left + 315, y + 10, { width: width - 325, align: "right", lineBreak: false });
+    doc.font("Helvetica").fontSize(8.5).fillColor(colors.muted).text(`${rows.length} movimentações  |  Saldo ${money(balance)}`, left + 315, y + 10, { width: width - 325, align: "right", lineBreak: false });
     y += 39;
     doc.font("Helvetica-Bold").fontSize(8).fillColor(colors.muted);
     doc.text("DESCRIÇÃO", left + 7, y, { lineBreak: false });
@@ -106,7 +112,7 @@ export function renderFinancialStatementPdf(input: StatementPdfInput): PDFKit.PD
   };
 
   if (groups.size === 0) {
-    doc.font("Helvetica").fontSize(11).fillColor(colors.muted).text("Nenhuma movimentação concluída no período selecionado.", left, y + 10, { width });
+    doc.font("Helvetica").fontSize(11).fillColor(colors.muted).text("Nenhuma movimentação visível com os filtros selecionados.", left, y + 10, { width });
   }
 
   for (const [day, rows] of groups) {

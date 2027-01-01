@@ -15,6 +15,7 @@ import { dateToIso, getDateOnlyTodayInTimeZone } from "../lib/date-time";
 import { assertAvailableBalance, FINANCIAL_REVERSAL_CATEGORY, INTERNAL_TRANSFER_CATEGORY, lockFinancialOwner, requireActiveAccount, TRANSFER_REVERSAL_CATEGORY } from "../lib/financial-accounts";
 import { renderFinancialStatementPdf } from "../services/financial-statement-pdf.service";
 import { statementDisplayDescriptions } from "../services/statement-description.service";
+import { statementFilters, statementTotals } from "../services/statement-totals.service";
 
 const router = Router();
 
@@ -111,7 +112,9 @@ const statementDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((valu
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value;
 }, "Data inválida.");
+const hideTransfersSchema = z.enum(["true", "false"]).optional().transform((value) => value === "true");
 const statementPdfQuerySchema = z.object({
+  hideTransfers: hideTransfersSchema,
   startDate: statementDateSchema.optional(),
   endDate: statementDateSchema.optional(),
   accountId: z.coerce.number().int().positive().optional(),
@@ -121,6 +124,7 @@ const statementPdfQuerySchema = z.object({
 }).refine((query) => !query.startDate || !query.endDate || query.startDate <= query.endDate, { message: "Período inválido." });
 
 const transactionListQuerySchema = z.object({
+  hideTransfers: hideTransfersSchema,
   accountId: z.coerce.number().int().positive().optional(),
   status: transactionStatusSchema.optional(),
   type: transactionTypeSchema.optional(),
@@ -453,6 +457,26 @@ router.patch("/categories/:id/archive", async (req, res) => {
   return res.json({ data: toApiCategory(updated) });
 });
 
+function transactionFilters(userId: number, query: z.infer<typeof transactionListQuerySchema>) {
+  const where: Prisma.FinanceTransactionWhereInput = {
+    ownerUserId: userId,
+    ...(query.accountId ? { financialAccountId: query.accountId } : {}),
+    ...(query.status ? { status: toPrismaStatus(query.status) } : {}),
+    ...(query.type ? { type: toPrismaType(query.type) } : {}),
+    ...(query.startDate || query.endDate ? { date: {
+      ...(query.startDate ? { gte: parseDateOnly(query.startDate) } : {}),
+      ...(query.endDate ? { lte: parseDateOnly(query.endDate) } : {}),
+    } } : {}),
+    ...(query.category ? { category: { contains: query.category, mode: "insensitive" } } : {}),
+    ...(query.search ? { OR: [
+      { description: { contains: query.search, mode: "insensitive" } },
+      { category: { contains: query.search, mode: "insensitive" } },
+      { notes: { contains: query.search, mode: "insensitive" } },
+    ] } : {}),
+  };
+  return statementFilters(where, query.hideTransfers);
+}
+
 router.get("/transactions/export.pdf", async (req, res) => {
   const userId = readUserId(req);
   if (!Number.isFinite(userId)) return res.status(401).json({ message: "Não autenticado." });
@@ -464,32 +488,23 @@ router.get("/transactions/export.pdf", async (req, res) => {
     : null;
   if (query.accountId && !account) throw new AppError("Conta não encontrada.", 404);
 
+  const effectiveEndDate = query.endDate ?? dateToIso(getDateOnlyTodayInTimeZone());
+  const where = transactionFilters(userId, {
+    ...query,
+    status: "completed",
+    endDate: effectiveEndDate,
+  });
   const rows = await prisma.financeTransaction.findMany({
-    where: {
-      ownerUserId: userId,
-      status: FinanceTransactionStatus.COMPLETED,
-      date: {
-        ...(query.startDate ? { gte: parseDateOnly(query.startDate) } : {}),
-        lte: query.endDate ? parseDateOnly(query.endDate) : getDateOnlyTodayInTimeZone(),
-      },
-      ...(query.accountId ? { financialAccountId: query.accountId } : {}),
-      ...(query.type ? { type: toPrismaType(query.type) } : {}),
-      ...(query.category ? { category: { contains: query.category, mode: "insensitive" } } : {}),
-      ...(query.search ? { OR: [
-        { description: { contains: query.search, mode: "insensitive" } },
-        { category: { contains: query.search, mode: "insensitive" } },
-        { notes: { contains: query.search, mode: "insensitive" } },
-      ] } : {}),
-    },
+    where,
     include: { financialAccount: { select: { name: true } } },
     orderBy: [{ date: "desc" }, { id: "desc" }],
   });
-  if (rows.length === 0) throw new AppError("Nenhuma movimentação concluída no período selecionado.", 404);
-  const displayDescriptions = await statementDisplayDescriptions(prisma, userId, rows);
+  if (!rows.length) throw new AppError("Nenhuma movimentação encontrada com os filtros selecionados.", 404);
   const effectiveStartDate = query.startDate ?? dateToIso(rows[rows.length - 1].date);
-  const effectiveEndDate = query.endDate ?? dateToIso(getDateOnlyTodayInTimeZone());
+  const displayDescriptions = await statementDisplayDescriptions(prisma, userId, rows);
 
   const document = renderFinancialStatementPdf({
+    hideTransfers: query.hideTransfers,
     startDate: effectiveStartDate,
     endDate: effectiveEndDate,
     accountName: account?.name ?? "Consolidado",
@@ -521,22 +536,7 @@ router.get("/transactions", async (req, res) => {
   const paginated = query.page !== undefined || query.pageSize !== undefined;
   const page = query.page ?? 1;
   const pageSize = query.pageSize ?? 20;
-  const where: Prisma.FinanceTransactionWhereInput = {
-    ownerUserId: userId,
-    ...(query.accountId ? { financialAccountId: query.accountId } : {}),
-    ...(query.status ? { status: toPrismaStatus(query.status) } : {}),
-    ...(query.type ? { type: toPrismaType(query.type) } : {}),
-    ...(query.startDate || query.endDate ? { date: {
-      ...(query.startDate ? { gte: parseDateOnly(query.startDate) } : {}),
-      ...(query.endDate ? { lte: parseDateOnly(query.endDate) } : {}),
-    } } : {}),
-    ...(query.category ? { category: { contains: query.category, mode: "insensitive" } } : {}),
-    ...(query.search ? { OR: [
-      { description: { contains: query.search, mode: "insensitive" } },
-      { category: { contains: query.search, mode: "insensitive" } },
-      { notes: { contains: query.search, mode: "insensitive" } },
-    ] } : {}),
-  };
+  const where = transactionFilters(userId, query);
 
   const [rows, total, totals] = await Promise.all([
     prisma.financeTransaction.findMany({
@@ -549,16 +549,20 @@ router.get("/transactions", async (req, res) => {
       ...(paginated ? { skip: (page - 1) * pageSize, take: pageSize } : {}),
     }),
     paginated ? prisma.financeTransaction.count({ where }) : Promise.resolve(0),
-    paginated ? prisma.financeTransaction.groupBy({ by: ["type"], where, _sum: { amount: true } }) : Promise.resolve([]),
+    paginated ? statementTotals(prisma, where) : Promise.resolve(null),
   ]);
   const displayDescriptions = await statementDisplayDescriptions(prisma, userId, rows);
 
   return res.json({
     data: rows.map((row) => toApiTransaction(row, displayDescriptions.get(row.id))),
-    ...(paginated ? {
+    ...(totals ? {
       summary: {
-        income: Number(totals.find((row) => row.type === FinanceTransactionType.INCOME)?._sum.amount ?? 0),
-        expense: Number(totals.find((row) => row.type === FinanceTransactionType.EXPENSE)?._sum.amount ?? 0),
+        income: totals.incomeCents / 100,
+        expense: totals.expenseCents / 100,
+        dailyBalances: Object.fromEntries(rows.map(({ date }) => {
+          const day = dateToIso(date);
+          return [day, (totals.dailyCents[day] ?? 0) / 100];
+        })),
       },
       pagination: {
         page,

@@ -100,7 +100,6 @@
   .statement-row > span:nth-child(3) { grid-column: 2; grid-row: 2; justify-self: end; font-size: .84rem; color: var(--color-text-muted) !important; }
   .statement-row > span:last-child { grid-column: 2; grid-row: 1; justify-self: end; font-size: .875rem; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .mobile-statement > .overflow-hidden { border: 0; border-radius: 0; }
-  .mobile-statement > button { min-height: 44px; margin-top: 0; }
 
   .portfolio-page { gap: 16px; }
   .portfolio-balance { border: 0; border-radius: 14px; }
@@ -134,11 +133,7 @@
   .dashboard-theme :is(.mobile-page, .mobile-statement) :is(.text-slate-400,.text-slate-500,.text-slate-600):not([role="dialog"] *) { color: var(--color-text-muted) !important; }
   .mobile-list-section > div:last-child button, .mobile-statement nav button { min-height: 44px; min-width: 44px; }
   .filter-toggle { align-self: start; }
-  .mobile-statement .filter-search form { position: relative; display: block; }
-  .mobile-statement .filter-search form label { display: block; font-size: 0; }
-  .mobile-statement .filter-search form input { margin: 0; padding-right: 70px; }
-  .mobile-statement .filter-search form button { position: absolute; top: 0; right: 0; width: 68px; padding-inline: 4px; border: 0; color: #235ac9; font-size: .84rem; }
-  .mobile-statement .filter-search { min-width: 0; }
+  .mobile-statement .filter-bar { grid-template-columns: minmax(0,1fr); margin-block: 0; gap: 12px; }
   .portfolio-analysis article > div:first-child { flex-direction: row; align-items: center; gap: 8px; }
   .portfolio-analysis article > div:first-child button { min-height: 44px; }
   .portfolio-queue > div:nth-child(2) > div > div > div:last-child { flex-wrap: wrap; }

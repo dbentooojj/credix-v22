@@ -2,19 +2,21 @@
 
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Archive, ArrowLeftRight, ChevronDown, ChevronLeft, ChevronRight, FileDown, Trash2, Wallet, WalletCards } from "lucide-react";
+import { Archive, ArrowLeftRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, FileDown, Trash2, Wallet, WalletCards } from "lucide-react";
 import { formatCurrencyInput, parseCurrencyInput } from "../../utils/currencyInput";
 import { getTodayIsoInAppTimeZone } from "../../utils/dateOnlyStatus";
 import { FinancialAccountSelect, useFinancialAccounts } from "./FinancialAccountSelect";
 import { ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass } from "./ModalBase";
-import { FilterBar } from "./FilterBar";
 import { useToast } from "./ToastProvider";
 
 type Movement = { id: string; financialAccountId: number; type: "income" | "expense"; amount: number; category: string; date: string; createdAt: string; description: string; displayDescription?: string; status: string };
-type MovementPage = { data: Movement[]; summary?: { income: number; expense: number }; pagination: { page: number; pageSize: number; total: number; totalPages: number } };
+type StatementSummary = { income: number; expense: number; dailyBalances?: Record<string, number> };
+type MovementPage = { data: Movement[]; summary?: StatementSummary; pagination: { page: number; pageSize: number; total: number; totalPages: number } };
 const statementFilterClass =
   "min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#4F7EF7] focus:outline-none focus:ring-2 focus:ring-[#4F7EF7]/15 disabled:bg-slate-50 disabled:opacity-60 transition";
 const STATEMENT_PAGE_SIZE = 20;
+const statementPeriods = ["Hoje", "7 dias", "30 dias", "Este mês", "Tudo", "Personalizado"] as const;
+type StatementPeriod = (typeof statementPeriods)[number];
 const ACCOUNTS_EXPANDED_KEY = "credix:carteira:contas-abertas";
 const HIDDEN_AMOUNT = "R$ ••••••";
 const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
@@ -40,18 +42,16 @@ const formatMovementTime = (createdAt: string) => {
   }).format(timestamp);
 };
 
-const todayInBrazil = () => {
-  const parts = new Intl.DateTimeFormat("en-US", {
-    year: "numeric", month: "2-digit", day: "2-digit", timeZone: "America/Sao_Paulo",
-  }).formatToParts(new Date());
-  const part = (type: string) => parts.find((item) => item.type === type)?.value ?? "";
-  return `${part("year")}-${part("month")}-${part("day")}`;
-};
-const daysBefore = (isoDate: string, days: number) => {
-  const date = new Date(`${isoDate}T00:00:00Z`);
-  date.setUTCDate(date.getUTCDate() - days);
-  return date.toISOString().slice(0, 10);
-};
+function statementDates(period: Exclude<StatementPeriod, "Personalizado">) {
+  if (period === "Tudo") return { startDate: "", endDate: "" };
+  const endDate = getTodayIsoInAppTimeZone();
+  if (period === "Este mês") return { startDate: endDate.slice(0, 8) + "01", endDate };
+
+  const days = { "Hoje": 1, "7 dias": 7, "30 dias": 30 }[period];
+  const start = new Date(`${endDate}T00:00:00Z`);
+  start.setUTCDate(start.getUTCDate() - (days - 1));
+  return { startDate: start.toISOString().slice(0, 10), endDate };
+}
 
 const accountGridColumnClasses = {
   1: "lg:grid-cols-1",
@@ -319,13 +319,14 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
   const paginationTopRef = useRef<number | null>(null);
   const [movements, setMovements] = useState<Movement[]>([]);
   const [filter, setFilter] = useState<number | null>(null);
-  const [startDate, setStartDate] = useState(() => daysBefore(todayInBrazil(), 29));
-  const [endDate, setEndDate] = useState(todayInBrazil);
+  const [period, setPeriod] = useState<StatementPeriod>("30 dias");
+  const [{ startDate, endDate }, setDates] = useState(() => statementDates("30 dias"));
   const [type, setType] = useState("");
   const [category, setCategory] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
-  const [summary, setSummary] = useState({ income: 0, expense: 0 });
+  const [hideTransfers, setHideTransfers] = useState(true);
+  const [summary, setSummary] = useState<StatementSummary>({ income: 0, expense: 0 });
   const [page, setPage] = useState(1);
   const [totalMovements, setTotalMovements] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
@@ -339,9 +340,8 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
   const [exportError, setExportError] = useState("");
 
   const openExport = () => {
-    const today = todayInBrazil();
-    setExportStartDate(startDate || daysBefore(today, 29));
-    setExportEndDate(endDate || today);
+    setExportStartDate(startDate);
+    setExportEndDate(endDate);
     setExportAccountId(filter);
     setExportError("");
     setExportOpen(true);
@@ -360,6 +360,7 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
       if (exportStartDate) params.set("startDate", exportStartDate);
       if (exportEndDate) params.set("endDate", exportEndDate);
       if (exportAccountId !== null) params.set("accountId", String(exportAccountId));
+      if (hideTransfers) params.set("hideTransfers", "true");
       if (type) params.set("type", type);
       if (category.trim()) params.set("category", category.trim());
       if (search) params.set("search", search);
@@ -372,7 +373,7 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
       const url = URL.createObjectURL(blob);
       const link = document.createElement("a");
       link.href = url;
-      const today = todayInBrazil();
+      const today = getTodayIsoInAppTimeZone();
       const filenameStart = exportStartDate || "historico";
       const filenameEnd = exportEndDate || today;
       link.download = `extrato-${filenameStart}-${filenameEnd}.pdf`;
@@ -400,6 +401,7 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
       });
       if (filter !== null) params.set("accountId", String(filter));
       if (!compact) {
+        if (hideTransfers) params.set("hideTransfers", "true");
         if (startDate) params.set("startDate", startDate);
         if (endDate) params.set("endDate", endDate);
         if (type) params.set("type", type);
@@ -430,7 +432,7 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
     };
     void loadMovements();
     return () => controller.abort();
-  }, [compact, filter, page, startDate, endDate, type, category, search]);
+  }, [compact, filter, page, startDate, endDate, type, category, search, hideTransfers]);
 
   useLayoutEffect(() => {
     if (loadingMovements || paginationTopRef.current === null) return;
@@ -458,8 +460,19 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
     paginationTopRef.current = paginationRef.current?.getBoundingClientRect().top ?? null;
     setPage(nextPage);
   };
-  const clearFilters = () => {
-    setFilter(null); setStartDate(""); setEndDate(""); setType(""); setCategory(""); setSearchInput(""); setSearch(""); resetPage();
+  const resetFilters = (next: Exclude<StatementPeriod, "Personalizado">) => {
+    setDates(statementDates(next));
+    setFilter(null);
+    setType("");
+    setCategory("");
+    setSearchInput("");
+    setSearch("");
+    setHideTransfers(true);
+    resetPage();
+  };
+  const applyPeriod = (next: StatementPeriod) => {
+    setPeriod(next);
+    if (next !== "Personalizado") resetFilters(next);
   };
 
   if (compact) return <section className="mobile-statement rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
@@ -486,18 +499,77 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
 
   return <section className="mobile-statement rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold text-slate-900">Movimentações</h2><button type="button" className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" onClick={openExport}>Exportar PDF</button></div>
-    <FilterBar className="mt-5 grid gap-3 sm:grid-cols-2 lg:grid-cols-3" searchLast active={[startDate && `De ${startDate.split("-").reverse().join("/")}`, endDate && `até ${endDate.split("-").reverse().join("/")}`, filter !== null && accounts.find((row) => row.id === filter)?.name, type === "income" && "Entradas", type === "expense" && "Saídas", category]} search={<form className="flex items-end gap-2" onSubmit={(e) => { e.preventDefault(); setSearch(searchInput.trim()); resetPage(); }}><label className="min-w-0 flex-1 text-xs font-semibold text-slate-600">Buscar<input className={`${statementFilterClass} mt-1`} placeholder="Descrição, cliente ou empréstimo" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} /></label><button type="submit" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Buscar</button></form>}>
-      <label className="text-xs font-semibold text-slate-600">Data inicial<input aria-label="Data inicial" type="date" className={`${statementFilterClass} mt-1`} max={endDate || undefined} value={startDate} onChange={(e) => { setStartDate(e.target.value); if (endDate && e.target.value > endDate) setEndDate(e.target.value); resetPage(); }} /></label>
-      <label className="text-xs font-semibold text-slate-600">Data final<input aria-label="Data final" type="date" className={`${statementFilterClass} mt-1`} min={startDate || undefined} value={endDate} onChange={(e) => { setEndDate(e.target.value); if (startDate && e.target.value < startDate) setStartDate(e.target.value); resetPage(); }} /></label>
-      <label className="text-xs font-semibold text-slate-600">Conta<select aria-label="Filtrar extrato por conta" className={`${statementFilterClass} mt-1`} value={filter ?? ""} onChange={(e) => { setFilter(Number(e.target.value) || null); resetPage(); }}><option value="">Todas as contas</option>{accounts.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}</select></label>
-      <label className="text-xs font-semibold text-slate-600">Tipo<select className={`${statementFilterClass} mt-1`} value={type} onChange={(e) => { setType(e.target.value); resetPage(); }}><option value="">Entradas e saídas</option><option value="income">Entradas</option><option value="expense">Saídas</option></select></label>
-      <label className="text-xs font-semibold text-slate-600">Categoria<input className={`${statementFilterClass} mt-1`} placeholder="Buscar categoria" value={category} onChange={(e) => { setCategory(e.target.value); resetPage(); }} /></label>
-    </FilterBar>
-    <button type="button" className="mt-3 text-xs font-semibold text-blue-700 hover:underline" onClick={clearFilters}>Limpar filtros</button>
+    <div role="group" aria-label="Período do extrato" className="statement-periods">
+      {statementPeriods.map((option) => (
+        <button
+          key={option}
+          type="button"
+          aria-pressed={period === option}
+          aria-expanded={option === "Personalizado" ? period === option : undefined}
+          aria-controls={option === "Personalizado" ? "statement-custom-filters" : undefined}
+          onClick={() => applyPeriod(option)}
+        >
+          {option === "Personalizado" && <CalendarDays size={16} aria-hidden="true" />}
+          {option}
+        </button>
+      ))}
+    </div>
+    <div id="statement-custom-filters" hidden={period !== "Personalizado"} className="mt-2 border-t border-slate-200 pt-4">
+      <div className="filter-bar grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+        <label className="text-xs font-semibold text-slate-600">Data inicial
+          <input aria-label="Data inicial" type="date" className={statementFilterClass} max={endDate || undefined} value={startDate}
+            onChange={(e) => {
+              const value = e.target.value;
+              setDates({ startDate: value, endDate: endDate && value > endDate ? value : endDate });
+              resetPage();
+            }} />
+        </label>
+        <label className="text-xs font-semibold text-slate-600">Data final
+          <input aria-label="Data final" type="date" className={statementFilterClass} min={startDate || undefined} value={endDate}
+            onChange={(e) => {
+              const value = e.target.value;
+              setDates({ startDate: value && value < startDate ? value : startDate, endDate: value });
+              resetPage();
+            }} />
+        </label>
+        <label className="text-xs font-semibold text-slate-600">Conta
+          <select aria-label="Filtrar extrato por conta" className={statementFilterClass} value={filter ?? ""}
+            onChange={(e) => { setFilter(Number(e.target.value) || null); resetPage(); }}>
+            <option value="">Todas as contas</option>
+            {accounts.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+          </select>
+        </label>
+        <label className="text-xs font-semibold text-slate-600">Tipo
+          <select className={statementFilterClass} value={type} onChange={(e) => { setType(e.target.value); resetPage(); }}>
+            <option value="">Entradas e saídas</option>
+            <option value="income">Entradas</option>
+            <option value="expense">Saídas</option>
+          </select>
+        </label>
+        <label className="text-xs font-semibold text-slate-600">Categoria
+          <input className={statementFilterClass} placeholder="Buscar categoria" value={category}
+            onChange={(e) => { setCategory(e.target.value); resetPage(); }} />
+        </label>
+        <form className="flex min-w-0 items-end gap-2" onSubmit={(e) => { e.preventDefault(); setSearch(searchInput.trim()); resetPage(); }}>
+          <label className="min-w-0 flex-1 text-xs font-semibold text-slate-600">Buscar
+            <input className={statementFilterClass} placeholder="Descrição, cliente ou empréstimo" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
+          </label>
+          <button type="submit" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Buscar</button>
+        </form>
+      </div>
+      <div className="mt-3 flex flex-col items-start md:flex-row md:items-center md:justify-between">
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-slate-700 md:min-h-0">
+          <input type="checkbox" className="h-4 w-4 shrink-0 accent-blue-700" checked={hideTransfers}
+            onChange={(event) => { setHideTransfers(event.target.checked); resetPage(); }} />
+          Ocultar transferências internas
+        </label>
+        <button type="button" className="min-h-[44px] text-xs font-semibold text-blue-700 hover:underline md:min-h-0" onClick={() => resetFilters("Tudo")}>Limpar filtros</button>
+      </div>
+    </div>
     <div className="statement-summary mt-5 grid gap-3 border-y border-slate-200 py-4 sm:grid-cols-3">{[["Entradas", summary.income, "text-emerald-700"], ["Saídas", summary.expense, "text-rose-700"], ["Saldo do período", summary.income - summary.expense, "text-slate-900"]].map(([label, value, color]) => <div key={String(label)} className="min-w-0"><p className="text-xs text-slate-500">{label}</p><p className={`mt-1 text-lg font-bold ${color}`}>{money(Number(value))}</p></div>)}</div>
     <div aria-busy={loadingMovements} className="mt-5 space-y-6">
       {movementsByDate.map(([movementDate, rows]) => {
-        const dailyTotal = rows.reduce((total, row) => total + (row.type === "income" ? row.amount : -row.amount), 0);
+        const dailyTotal = summary.dailyBalances?.[movementDate] ?? rows.reduce((total, row) => total + (row.type === "income" ? row.amount : -row.amount), 0);
 
         return <div key={movementDate} className="statement-day">
         <div className="statement-date flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-3">

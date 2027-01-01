@@ -174,6 +174,30 @@
   background: transparent;
   border-color: var(--reading-line);
 }
+.statement-periods {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .3rem;
+  margin-top: 1rem;
+}
+.statement-periods button {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  gap: .5rem;
+  min-height: 38px;
+  padding-inline: .9rem;
+  border-radius: 8px;
+  color: var(--color-text-secondary);
+  font-size: .875rem;
+  font-weight: 600;
+}
+.statement-periods button:hover { background: var(--reading-inset); }
+.statement-periods button[aria-pressed="true"] {
+  background: #c3d6f4;
+  color: #15489d;
+}
+.statement-periods button:focus-visible { outline: 2px solid var(--reading-blue); }
 .reading-theme .mobile-statement .filter-bar :is(input, select) {
   display: block;
   min-height: 44px;
@@ -202,24 +226,12 @@
   .reading-theme .mobile-list-section :is(td,th) { padding-inline: .65rem; }
 }
 @media (max-width: 767px) {
-  .reading-theme .mobile-statement .filter-fields[data-open="true"] {
-    border-block: 0;
-    padding-block: 10px 0;
+  .statement-periods {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1.5fr;
+    margin-top: .75rem;
   }
-  .reading-theme .mobile-statement .filter-fields > :last-child:nth-child(odd) { grid-column: 1 / -1; }
-  .reading-theme .mobile-statement .filter-search form input {
-    margin: 0;
-    padding: .625rem 70px .625rem .875rem;
-    border: 1px solid;
-    border-color: #8a9db2 !important;
-    border-radius: 9px;
-    background: var(--reading-inset) !important;
-    font-size: .95rem;
-  }
-  .reading-theme .mobile-statement .filter-search form input:focus {
-    outline: 2px solid var(--reading-blue);
-    box-shadow: none;
-  }
+  .statement-periods button { min-height: 44px; padding-inline: .2rem; gap: .25rem; font-size: .82rem; }
   .reading-theme .mobile-metrics > div > svg + p { padding-right: 0; }
   .reading-theme .mobile-page .page-heading button { flex-basis: 11.5rem; font-size: .95rem; }
   .reading-theme .mobile-metrics > div:last-child:nth-child(3) { flex-wrap: wrap; }
