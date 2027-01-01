@@ -245,7 +245,7 @@ Referencia preservada antes da entrega de clientes de 07/11/2026:
 O repositório possui duas esteiras:
 
 - `Validar aplicação`: executa testes e builds em todo pull request e push na `main`.
-- `Publicar em produção`: execução manual, confirmada com `PRODUCAO`, que prepara uma VPS Ubuntu 24.04, publica imagens versionadas, cria backup, atualiza os containers, aguarda saúde e executa rollback da aplicação se necessário.
+- `Publicar em produção` é chamado automaticamente depois que os testes e builds de um push na `main` passam. O fluxo confere se o commit continua na ponta da `main` antes de criar as imagens. Pull requests só executam a validação. Um novo push pode cancelar uma validação anterior, mas as publicações em produção ocorrem uma por vez.
 
 Crie o environment `production` no GitHub e cadastre estes secrets:
 
@@ -291,7 +291,7 @@ cd /opt/credix
 docker compose --env-file .env --env-file .deploy.env exec -T backend npm run db:seed:production
 ```
 
-Para publicar, abra **Actions → Publicar em produção → Run workflow**, selecione a branch `main` e digite `PRODUCAO`. Os backups e arquivos de rollback são preservados por 30 dias.
+Acompanhe a publicação automática em **Actions → Validar aplicação → Publicar em produção**. Para republicar manualmente a versão atual, abra **Actions → Publicar em produção → Run workflow**, selecione `main` e digite `PRODUCAO`. O deploy cria um backup do banco existente, atualiza os containers e verifica a saúde dos serviços. Em caso de falha na atualização, tenta retornar à versão anterior da aplicação. Os backups e arquivos de rollback são preservados por 30 dias.
 
 ### 2) DNS e HTTPS
 No provedor DNS, crie:

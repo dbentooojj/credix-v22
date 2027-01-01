@@ -9,13 +9,13 @@ on:
 permissions:
   contents: read
 
-concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: true
-
 jobs:
   validate:
     name: Testes e builds
+    # Um novo push pode cancelar testes antigos, mas nunca um deploy em andamento.
+    concurrency:
+      group: ci-${{ github.ref }}
+      cancel-in-progress: true
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -60,3 +60,10 @@ jobs:
 
       - name: Compilar frontend
         run: npm run build --workspace frontend
+
+  production:
+    name: Publicar em produção
+    needs: validate
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    uses: ./.github/workflows/deploy-production.yml
+    secrets: inherit
