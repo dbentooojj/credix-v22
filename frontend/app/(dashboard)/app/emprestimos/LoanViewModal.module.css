@@ -1,0 +1,62 @@
+.dialog {
+  height: min(44rem, 100%);
+}
+
+.dialog .body {
+  flex: 1;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  overflow: hidden;
+  padding-bottom: 0;
+}
+
+.summary { padding-block: .25rem 1.25rem; }
+
+.tabContent {
+  min-width: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #879bb3 transparent;
+  margin-right: -.65rem;
+  padding-right: .65rem;
+}
+
+.tabContent:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; }
+
+.tabContent thead {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--reading-panel);
+  box-shadow: 0 1px var(--line);
+}
+
+@media (max-height: 700px) {
+  .dialog .body { padding-top: .5rem; }
+  .summary { padding-block: 0 .375rem; }
+  .summary > div { padding-bottom: .5rem; }
+  .summary > div dl { margin-top: .25rem; }
+  .dialog .summary > p { font-size: .875rem; }
+}
+
+@media (max-height: 540px) {
+  .dialog > div:not(.body) { padding-block: .25rem; }
+  .summary > div, .summary dl {
+    display: flex;
+    align-items: center;
+    gap: .65rem;
+  }
+  .summary > div { justify-content: space-between; padding-bottom: 0; border: 0; }
+  .summary > div dl, .summary dl dd { margin: 0; }
+  .summary dl dd { font-size: 1.15rem; }
+  .summary > p { margin-top: .125rem; }
+  .tabContent thead th { padding-block: .375rem; }
+}
+
+@media (max-height: 420px) {
+  .dialog .body { padding-top: .25rem; }
+  .summary { padding-bottom: 0; }
+  .body [aria-pressed] { padding-block: .375rem; }
+  .tabContent :is(th, td) { padding-block: .125rem; }
+}

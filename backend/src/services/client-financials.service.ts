@@ -140,33 +140,46 @@ export async function getClientLoansPage(ownerUserId: number, clientId: number, 
       const position = new Map(orderedIds.map((id, index) => [id, index]));
       loans.sort((a, b) => (position.get(a.id) ?? 0) - (position.get(b.id) ?? 0));
     }
-    const report = buildClientFinancialReport(loans, today);
-    const byId = new Map(report.exportRows.map((row) => [row.loanId, row]));
-    return { rows: loans.map((loan) => {
-      const row = byId.get(String(loan.id))!;
-      const isRealized = row.status === "QUITADO";
-      const isLost = row.status === "PERDIDO";
-      const projectedProfit = round2(Math.max(row.total - row.principal, 0));
-      const realizedProfit = round2(Math.max(row.profit, 0));
-      const remainingProfit = isLost ? 0 : round2(Math.max(projectedProfit - realizedProfit, 0));
-      const returnAmount = isLost ? round2(realizedProfit - Number(loan.writtenOffPrincipal ?? 0)) : isRealized ? realizedProfit : projectedProfit;
-      const returnPercent = row.principal > 0 ? round2((returnAmount / row.principal) * 100) : 0;
-      const paidByInstallment = new Map<number, number>();
-      loan.payments.forEach((payment) => {
-        if (payment.installmentId === null) return;
-        paidByInstallment.set(payment.installmentId,
-          round2((paidByInstallment.get(payment.installmentId) ?? 0) + Number(payment.amount)));
-      });
-      const installmentAmounts = loan.installments.map((installment) => Number(installment.amount));
-      const paidInstallmentsCount = loan.installments.filter((installment) =>
-        (paidByInstallment.get(installment.id) ?? 0) >= Number(installment.amount) - 0.005).length;
-      const installmentMinAmount = installmentAmounts.length ? round2(Math.min(...installmentAmounts)) : 0;
-      const installmentMaxAmount = installmentAmounts.length ? round2(Math.max(...installmentAmounts)) : 0;
-      return { ...row, returnAmount, returnPercent, returnBasis: isRealized || isLost ? "REALIZADO" : "PREVISTO",
-        realizedProfit, remainingProfit, installmentsCount: loan.installmentsCount, paidInstallmentsCount,
-        remainingInstallmentsCount: isLost ? 0 : Math.max(loan.installmentsCount - paidInstallmentsCount, 0),
-        installmentMinAmount, installmentMaxAmount };
-    }),
+    return { rows: buildLoanHistoryRows(loans, today),
       pagination: { page: safePage, pageSize, totalItems, totalPages } };
   }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead, timeout: 30000 });
+}
+
+export async function getLoanFinancialSummary(ownerUserId: number, loanId: number) {
+  const loan = await prisma.loan.findFirst({
+    where: { id: loanId, ownerUserId },
+    select: financialSelect(ownerUserId),
+  });
+  if (!loan) throw new AppError("Empréstimo não encontrado.", 404);
+  return buildLoanHistoryRows([loan], todayIso())[0];
+}
+
+function buildLoanHistoryRows(loans: FinancialLoan[], today: string) {
+  const report = buildClientFinancialReport(loans, today);
+  const byId = new Map(report.exportRows.map((row) => [row.loanId, row]));
+  return loans.map((loan) => {
+    const row = byId.get(String(loan.id))!;
+    const isRealized = row.status === "QUITADO";
+    const isLost = row.status === "PERDIDO";
+    const projectedProfit = round2(Math.max(row.total - row.principal, 0));
+    const realizedProfit = round2(Math.max(row.profit, 0));
+    const remainingProfit = isLost ? 0 : round2(Math.max(projectedProfit - realizedProfit, 0));
+    const returnAmount = isLost ? round2(realizedProfit - Number(loan.writtenOffPrincipal ?? 0)) : isRealized ? realizedProfit : projectedProfit;
+    const returnPercent = row.principal > 0 ? round2((returnAmount / row.principal) * 100) : 0;
+    const paidByInstallment = new Map<number, number>();
+    loan.payments.forEach((payment) => {
+      if (payment.installmentId === null) return;
+      paidByInstallment.set(payment.installmentId,
+        round2((paidByInstallment.get(payment.installmentId) ?? 0) + Number(payment.amount)));
+    });
+    const installmentAmounts = loan.installments.map((installment) => Number(installment.amount));
+    const paidInstallmentsCount = loan.installments.filter((installment) =>
+      (paidByInstallment.get(installment.id) ?? 0) >= Number(installment.amount) - 0.005).length;
+    const installmentMinAmount = installmentAmounts.length ? round2(Math.min(...installmentAmounts)) : 0;
+    const installmentMaxAmount = installmentAmounts.length ? round2(Math.max(...installmentAmounts)) : 0;
+    return { ...row, returnAmount, returnPercent, returnBasis: isRealized || isLost ? "REALIZADO" : "PREVISTO",
+      realizedProfit, remainingProfit, installmentsCount: loan.installmentsCount, paidInstallmentsCount,
+      remainingInstallmentsCount: isLost ? 0 : Math.max(loan.installmentsCount - paidInstallmentsCount, 0),
+      installmentMinAmount, installmentMaxAmount };
+  });
 }

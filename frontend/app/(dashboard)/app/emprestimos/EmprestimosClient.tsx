@@ -1,18 +1,18 @@
 "use client";
 
-import { useState, useEffect, useMemo, useCallback, type ReactNode } from "react";
+import { Fragment, useState, useEffect, useMemo, useCallback, type MouseEvent, type ReactNode } from "react";
 import {
   Ban,
-  Hash,
+  AlertTriangle,
   Banknote,
   CalendarDays,
   ClipboardList,
   SlidersHorizontal,
   WalletCards,
-  BarChart3,
   Calendar,
   Check,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Eye,
@@ -24,17 +24,22 @@ import {
   FlaskConical,
 } from "lucide-react";
 import styles from "./LoanFormModal.module.css";
+import viewStyles from "./LoanViewModal.module.css";
+import metricsStyles from "./LoanMetrics.module.css";
+import { getLoanMetrics, type LoanMetric } from "./loanMetrics";
+import { LoanFinancialDetails, useLoanFinancialDetails } from "./LoanFinancialDetails";
 import { ModalBalance, ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass, modalLabelClass } from "../../../components/ModalBase";
 import { FilterBar } from "../../../components/FilterBar";
 import { MobileDataCard, MobileDataCardActions, MobileDataCardRow } from "../../../components/MobileDataCard";
 import { StatusText } from "../../../components/StatusText";
 import { PageHeader } from "../../../components/PageHeader";
+import { MetricCards } from "../../../components/MetricCards";
 import { useToast } from "../../../components/ToastProvider";
 import { FinancialAccountSelect, useFinancialAccounts } from "../../../components/FinancialAccountSelect";
 import { fetchDataArray, readJsonOrThrow } from "../../../../utils/apiClient";
 import { useLoanPreview } from "./useLoanPreview";
 import type { LoanPaymentFrequency } from "../../../../utils/loanCalculator";
-import { getDateOnlyRelationToToday, getTodayIsoInAppTimeZone } from "../../../../utils/dateOnlyStatus";
+import { getDateOnlyRelationToToday, getTodayIsoInAppTimeZone, toIsoDateOnly } from "../../../../utils/dateOnlyStatus";
 import { formatCurrencyInput, formatCurrencyInputFromNumber, parseCurrencyInput } from "../../../../utils/currencyInput";
 
 // --- TYPES ---
@@ -140,6 +145,7 @@ type LoanSimulation = {
 type LoanModalMode = "loan" | "simulation" | "edit";
 
 type EnrichedLoan = Loan & {
+  metrics: ReturnType<typeof getLoanMetrics>;
   debtor?: Debtor;
   principal: number;
   total: number;
@@ -154,6 +160,25 @@ type EnrichedLoan = Loan & {
 
 const LOAN_META_START = "[[LOAN_META]]";
 const LOAN_META_END = "[[/LOAN_META]]";
+
+const loanIndicators = [
+  {
+    key: "active", label: "Empréstimos ativos", icon: CheckCircle2,
+    bar: "bg-[#4F7EF7]", color: "text-slate-100", hint: "Contratos com saldo em aberto, inclusive os atrasados",
+  },
+  {
+    key: "capital", label: "Capital emprestado", icon: Banknote,
+    bar: "bg-slate-500", color: "text-slate-100", hint: "Principal ainda a receber, do maior para o menor",
+  },
+  {
+    key: "balance", label: "Saldo a receber", icon: WalletCards,
+    bar: "bg-emerald-500", color: "text-emerald-400", hint: "Saldo em aberto com juros, do maior para o menor",
+  },
+  {
+    key: "overdue", label: "Valor em atraso", icon: AlertTriangle,
+    bar: "bg-red-500", color: "text-red-400", hint: "Saldo das parcelas vencidas, do maior para o menor",
+  },
+] as const;
 
 // --- HELPERS ---
 function sameId(a: any, b: any) {
@@ -225,6 +250,15 @@ function translateStatus(status: string) {
   if (normalized === "perdido") return "Perdido";
   if (normalized === "quitado" || normalized === "finalizado" || normalized === "paid") return "Quitado";
   return status || "Desconhecido";
+}
+
+function loanStatusLabel(status: string) {
+  return status === "Ativo" ? "Em dia" : status;
+}
+
+function loanDocument(loan: EnrichedLoan) {
+  const document = formatDocument(loan.debtor?.document || loan.debtor?.cpf || loan.debtor?.cnpj);
+  return document === "-" ? "" : document;
 }
 
 function translateInstallmentStatus(status: string) {
@@ -376,6 +410,8 @@ export function EmprestimosClient() {
   // Filtros
   const [search, setSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState("Todos");
+  const [metricFilter, setMetricFilter] = useState<LoanMetric | null>(null);
+  const [expandedId, setExpandedId] = useState<string | null>(null);
   useEffect(() => {
     if (new URLSearchParams(window.location.search).get("status")?.toLowerCase() === "perdido") {
       setStatusFilter("Perdido");
@@ -851,9 +887,9 @@ export function EmprestimosClient() {
   }
 
   function openWriteOffModal() {
+    setShowViewModal(false);
     setWriteOffDate(getTodayIsoInAppTimeZone());
     setWriteOffReason("");
-    setShowViewModal(false);
     setShowWriteOffModal(true);
   }
 
@@ -1207,12 +1243,31 @@ export function EmprestimosClient() {
           .map(toFiniteNumber)
           .find((value) => value > 0) ?? 0;
       const storedStatus = translateStatus(loan.status || "");
+      const isOpen = storedStatus === "Ativo" || storedStatus === "Atrasado";
+      const metrics = getLoanMetrics(
+        principal, total, toFiniteNumber(loan.installments_count ?? loan.installmentsCount) || loanInstallments.length,
+        isOpen ? loanInstallments.flatMap((item, index) => {
+          if (!isInstallmentCollectible(item)) return [];
+          const due = toIsoDateOnly(item.due_date ?? item.dueDate);
+          return [{
+            amount: item.amount,
+            outstanding: item.outstanding_amount,
+            paid: item.paid_amount,
+            principal: item.principal_amount ?? item.principalAmount,
+            interest: item.interest_amount ?? item.interestAmount,
+            lateFee: item.late_fee_amount ?? item.lateFeeAmount,
+            number: item.installment_number ?? item.installmentNumber ?? index + 1,
+            overdue: due ? due < businessDate : isInstallmentOverdue(item),
+          }];
+        }) : [],
+      );
       const uiStatus = storedStatus !== "Quitado" && storedStatus !== "Perdido" && loanInstallments.some(isInstallmentOverdue)
         ? "Atrasado" : storedStatus;
       const createdAt = parseDateValue(loan.created_at || loan.start_date || loan.date);
 
       return {
         ...loan,
+        metrics,
         debtor,
         principal,
         total,
@@ -1236,11 +1291,6 @@ export function EmprestimosClient() {
       - (item.outstanding_amount === undefined ? toFiniteNumber(item.paid_amount) : 0), 0),
     0,
   ) ?? 0;
-  const canWriteOffSelectedLoan = selectedLoan
-    && (selectedLoan.uiStatus === "Ativo" || selectedLoan.uiStatus === "Atrasado")
-    && selectedLoanOutstanding > 0;
-  const canReactivateSelectedLoan = selectedLoan?.uiStatus === "Perdido";
-  const canEditSelectedLoan = selectedLoan?.canEdit ?? false;
 
   const selectedLoanView = useMemo(() => {
     if (!selectedLoan) return null;
@@ -1289,7 +1339,7 @@ export function EmprestimosClient() {
       id: selectedLoan.id,
       debtorName: selectedLoan.debtor?.name || `Cliente #${selectedLoan.debtor_id}`,
       debtorDocument: formatDocument(selectedLoan.debtor?.document || selectedLoan.debtor?.cpf || selectedLoan.debtor?.cnpj),
-      status: selectedLoan.uiStatus,
+      status: loanStatusLabel(selectedLoan.uiStatus),
       principal: selectedLoan.principal,
       total: selectedLoan.total,
       totalInterest,
@@ -1359,16 +1409,21 @@ export function EmprestimosClient() {
     });
   }, [installments, simulationConfirmAction]);
 
+  // Os cartões resumem a busca e o status. Clicar neles filtra apenas a lista.
+  const loansForSummary = useMemo(() => {
+    const term = search.trim().toLowerCase();
+    return enrichedLoans.filter(loan =>
+      (!term || loan.searchStr.includes(term)) &&
+      (statusFilter === "Todos" || loan.uiStatus === statusFilter)
+    );
+  }, [enrichedLoans, search, statusFilter]);
+
   const filteredAndSortedLoans = useMemo(() => {
-    let result = [...enrichedLoans];
-
-    if (search.trim()) {
-      const s = search.toLowerCase();
-      result = result.filter(L => L.searchStr.includes(s));
-    }
-
-    if (statusFilter !== "Todos") {
-      result = result.filter(L => L.uiStatus === statusFilter);
+    const result = metricFilter
+      ? loansForSummary.filter(loan => loan.metrics[metricFilter] > 0)
+      : [...loansForSummary];
+    if (metricFilter && sortBy === "metric") {
+      return result.sort((a, b) => b.metrics[metricFilter] - a.metrics[metricFilter]);
     }
 
     result.sort((a, b) => {
@@ -1401,19 +1456,99 @@ export function EmprestimosClient() {
     });
 
     return result;
-  }, [enrichedLoans, search, statusFilter, sortBy, sortDir]);
+  }, [loansForSummary, metricFilter, sortBy, sortDir]);
 
   const totalPages = Math.max(1, Math.ceil(filteredAndSortedLoans.length / pageSize));
   const currentPageSafe = Math.min(Math.max(1, page), totalPages);
   const startIdx = (currentPageSafe - 1) * pageSize;
   const pageRows = filteredAndSortedLoans.slice(startIdx, startIdx + pageSize);
+  const expandedLoan = !loading && pageRows.find(loan => String(loan.id) === expandedId);
+  const financialDetails = useLoanFinancialDetails(expandedLoan ? String(expandedLoan.id) : null);
+  useEffect(() => {
+    if (!expandedLoan) setExpandedId(null);
+  }, [expandedLoan]);
+
+  function toggleLoan(id: Loan["id"]) {
+    setExpandedId(current => current === String(id) ? null : String(id));
+  }
+
+  function handleLoanClick(event: MouseEvent<HTMLElement>, id: Loan["id"]) {
+    if ((event.target as Element).closest("button, a, input, select, textarea, [data-loan-details]")) return;
+    toggleLoan(id);
+  }
+
+  function renderLoanName(loan: EnrichedLoan, layout: "mobile" | "desktop") {
+    const expanded = expandedId === String(loan.id);
+    return (
+      <button type="button" onClick={() => toggleLoan(loan.id)} aria-expanded={expanded}
+        aria-controls={expanded ? `${layout}-loan-${loan.id}` : undefined}
+        className="inline-flex max-w-full items-center gap-1.5 rounded text-left font-semibold hover:text-blue-400">
+        <span className="break-words">{loan.debtor?.name || "Cliente excluído"}</span>
+        <span className="sr-only">Empréstimo #{loan.id}</span>
+        <ChevronDown aria-hidden="true" className={`h-3.5 w-3.5 shrink-0 transition-transform ${expanded ? "rotate-180" : ""}`} />
+      </button>
+    );
+  }
+
+  function renderLoanActions(loan: EnrichedLoan, layout: "mobile" | "desktop") {
+    const buttonClass = "inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border transition-colors md:h-8 md:w-8 md:rounded-lg";
+    const editColors = layout === "mobile"
+      ? "border-amber-200 bg-amber-50 text-amber-700 hover:bg-amber-100"
+      : "border-amber-500/30 bg-amber-500/10 text-amber-300 hover:bg-amber-500/20";
+    const deleteColors = layout === "mobile"
+      ? "border-red-200 bg-red-50 text-red-600 hover:bg-red-100"
+      : "border-red-500/30 bg-red-500/10 text-red-400 hover:bg-red-500/20";
+    return (
+      <div className="flex items-center justify-end gap-2">
+        <button type="button" title="Detalhes" aria-label={`Detalhes do empréstimo #${loan.id}`} aria-haspopup="dialog"
+          onClick={() => openViewModal(loan)}
+          className={`${buttonClass} border-slate-700 bg-slate-800 text-slate-300 hover:border-blue-500 hover:text-blue-300`}>
+          <Eye aria-hidden="true" className="h-4 w-4" />
+        </button>
+        {loan.canEdit && (
+          <button type="button" title="Editar" aria-label={`Editar empréstimo #${loan.id}`}
+            onClick={() => openEditModal(loan)}
+            className={`${buttonClass} ${editColors}`}>
+            <Edit2 aria-hidden="true" className="h-4 w-4" />
+          </button>
+        )}
+        {loan.canDelete && (
+          <button type="button" title="Excluir" aria-label={`Excluir empréstimo #${loan.id}`}
+            onClick={() => openDeleteModal(loan)}
+            className={`${buttonClass} ${deleteColors}`}>
+            <Trash2 aria-hidden="true" className="h-4 w-4" />
+          </button>
+        )}
+      </div>
+    );
+  }
+
   const manageableSimulationsCount = simulations.filter((simulation) => canManageSimulation(String(simulation.status || ""))).length;
 
-  // KPIs
-  const totalCount = enrichedLoans.length;
-  const totalPrincipal = enrichedLoans.reduce((acc, curr) => acc + curr.principal, 0);
-  const totalContracted = enrichedLoans.reduce((acc, curr) => acc + curr.total, 0);
-  const activeCount = enrichedLoans.filter(L => L.uiStatus === "Ativo").length;
+  const totals = useMemo(() => {
+    const sum = { active: 0, capital: 0, balance: 0, overdue: 0, overdueCount: 0 };
+    const clients = new Set<string>();
+    for (const { metrics, debtor_id } of loansForSummary) {
+      for (const { key } of loanIndicators) sum[key] += metrics[key];
+      if (metrics.active) clients.add(String(debtor_id));
+      if (metrics.overdue > 0) sum.overdueCount++;
+    }
+    return { ...sum, clients: clients.size };
+  }, [loansForSummary]);
+
+  const metricDetails = {
+    active: totals.clients === 1 ? "1 cliente" : `${totals.clients} clientes`,
+    capital: "Principal em aberto",
+    balance: "Inclui juros",
+    overdue: totals.overdueCount === 1 ? "1 contrato em atraso" : `${totals.overdueCount} contratos em atraso`,
+  };
+
+  function applyMetricFilter(key: LoanMetric | null) {
+    setMetricFilter(key);
+    setPage(1);
+    setSortBy(key && key !== "active" ? "metric" : "created_at");
+    setSortDir("desc");
+  }
 
   function toggleSort(field: string) {
     if (sortBy === field) {
@@ -1694,33 +1829,20 @@ export function EmprestimosClient() {
 
       {error && <div role="alert" className="mb-4 rounded-xl border border-red-300 bg-red-50 p-4 text-sm text-red-800">{error} <button type="button" className="ml-2 underline" onClick={() => void fetchData()}>Recarregar dados</button></div>}
 
-      {/* KPIs */}
-      <div className="mobile-metrics mb-6 grid grid-cols-1 gap-3 sm:gap-4 md:grid-cols-2 xl:grid-cols-4">
-        <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
-          <div className="absolute inset-x-0 top-0 h-0.5 bg-[#4F7EF7]" />
-          <Hash className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-xs font-semibold text-slate-400">Empréstimos</p>
-          <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-slate-100">{loading ? "..." : totalCount}</p>
-        </div>
-        <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
-          <div className="absolute inset-x-0 top-0 h-0.5 bg-emerald-500" />
-          <Banknote className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-xs font-semibold text-slate-400">Principal total</p>
-          <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-emerald-400">{loading ? "..." : formatCurrency(totalPrincipal)}</p>
-        </div>
-        <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
-          <div className="absolute inset-x-0 top-0 h-0.5 bg-violet-500" />
-          <BarChart3 className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-xs font-semibold text-slate-400">Total contratado</p>
-          <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-slate-100">{loading ? "..." : formatCurrency(totalContracted)}</p>
-        </div>
-        <div className="relative overflow-hidden rounded-2xl border border-slate-700/40 bg-slate-900/50 p-4 sm:p-5 shadow-sm transition-all hover:shadow-md hover:border-slate-600/50">
-          <div className="absolute inset-x-0 top-0 h-0.5 bg-sky-500" />
-          <CheckCircle2 className="pointer-events-none absolute right-3 top-3 sm:right-4 sm:top-4 h-5 w-5 text-slate-600" />
-          <p className="text-xs font-semibold text-slate-400">Ativos</p>
-          <p className="mt-2 sm:mt-3 text-xl sm:text-[1.375rem] font-bold text-sky-400">{loading ? "..." : activeCount}</p>
-        </div>
-      </div>
+      <MetricCards
+        label="Filtrar empréstimos por indicador"
+        className={metricsStyles.grid}
+        metrics={loanIndicators.map(({ key, ...indicator }) => ({
+          ...indicator,
+          filter: key,
+          count: key === "active" ? totals.active : formatCurrency(totals[key] / 100),
+          detail: metricDetails[key],
+        }))}
+        selected={metricFilter}
+        onSelect={key => applyMetricFilter(metricFilter === key ? null : key)}
+        loading={loading}
+        unavailable={loading || Boolean(error)}
+      />
 
       {false ? (
         <div className="mobile-list-section mb-6 rounded-2xl border border-slate-800/60 bg-slate-950/80 p-3 shadow-xl backdrop-blur-sm sm:p-5 lg:p-6">
@@ -1965,7 +2087,7 @@ export function EmprestimosClient() {
 
       {/* Filter and Table */}
       <div className="mobile-list-section mb-6 rounded-2xl border border-slate-800/60 bg-slate-950/80 p-3 sm:p-5 lg:p-6 shadow-xl backdrop-blur-sm">
-        <FilterBar className="grid grid-cols-1 md:grid-cols-12 gap-4 mb-5" active={[statusFilter !== "Todos" && statusFilter]} search={<>
+        <FilterBar className="grid grid-cols-1 md:grid-cols-12 gap-4 mb-5" active={[statusFilter !== "Todos" && loanStatusLabel(statusFilter)]} search={<>
           <div className="md:col-span-5">
             <label className="mb-1 block text-xs font-semibold uppercase tracking-wide text-slate-400">Buscar</label>
             <input
@@ -1973,7 +2095,7 @@ export function EmprestimosClient() {
               className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-blue-500 focus:outline-none"
               placeholder="Cliente ou ID do empréstimo"
               value={search}
-              onChange={e => setSearch(e.target.value)}
+              onChange={e => { setSearch(e.target.value); setPage(1); }}
             />
           </div> </>}>
           <div className="md:col-span-3">
@@ -1981,17 +2103,16 @@ export function EmprestimosClient() {
             <select
               className="w-full rounded-xl border border-slate-700 bg-slate-900 px-3 py-2 text-sm text-slate-100 focus:border-blue-500 focus:outline-none"
               value={statusFilter}
-              onChange={e => setStatusFilter(e.target.value)}
+              onChange={e => { setStatusFilter(e.target.value); setPage(1); }}
             >
               <option value="Todos">Todos</option>
-              <option value="Ativo">Ativo</option>
+              <option value="Ativo">Em dia</option>
               <option value="Inativo">Inativo</option>
               <option value="Quitado">Quitado</option>
               <option value="Atrasado">Atrasado</option>
               <option value="Perdido">Perdido</option>
             </select>
           </div>
-          <div className="md:col-span-4"></div>
         </FilterBar>
 
         <div className="hidden overflow-x-auto border-y border-slate-800 md:block">
@@ -2005,10 +2126,10 @@ export function EmprestimosClient() {
                   Cliente {renderSortIcon("debtor")}
                 </th>
                 <th className="px-4 py-3 text-right cursor-pointer hover:bg-slate-800 transition-colors" onClick={() => toggleSort("principal")}>
-                  Principal {renderSortIcon("principal")}
+                  Emprestado {renderSortIcon("principal")}
                 </th>
                 <th className="px-4 py-3 text-right cursor-pointer hover:bg-slate-800 transition-colors" onClick={() => toggleSort("total")}>
-                  Total {renderSortIcon("total")}
+                  Total contratado {renderSortIcon("total")}
                 </th>
                 <th className="px-4 py-3 cursor-pointer hover:bg-slate-800 transition-colors" onClick={() => toggleSort("created_at")}>
                   Data {renderSortIcon("created_at")}
@@ -2019,7 +2140,7 @@ export function EmprestimosClient() {
                 <th className="px-4 py-3 text-right">Ações</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/60 bg-slate-900/20">
+            <tbody className="bg-slate-900/20">
               {loading ? (
                 <tr>
                   <td colSpan={7} className="py-8 text-center text-slate-500">Carregando empréstimos...</td>
@@ -2030,13 +2151,13 @@ export function EmprestimosClient() {
                 </tr>
               ) : (
                 pageRows.map(loan => (
-                  <tr key={loan.id} className="transition-colors hover:bg-slate-800/40">
+                  <Fragment key={loan.id}>
+                  <tr onClick={event => handleLoanClick(event, loan.id)}
+                    className={`cursor-pointer border-t border-slate-200/70 first:border-t-0 transition-colors ${expandedLoan === loan ? "bg-slate-800" : "hover:bg-slate-800/40"}`}>
                     <td className="px-4 py-4 font-semibold text-slate-200">#{loan.id}</td>
                     <td className="px-4 py-4">
-                      <div className="font-semibold text-slate-100">{loan.debtor?.name || "Cliente excluido"}</div>
-                      <div className="mt-1 text-xs text-slate-400">
-                        {formatDocument(loan.debtor?.document || loan.debtor?.cpf) || "Sem documento"}
-                      </div>
+                      <div className="text-slate-100">{renderLoanName(loan, "desktop")}</div>
+                      {loanDocument(loan) && <div className="mt-1 text-xs text-slate-400">{loanDocument(loan)}</div>}
                     </td>
                     <td className="px-4 py-4 text-right font-medium text-slate-300">
                       {formatCurrency(loan.principal)}
@@ -2048,34 +2169,20 @@ export function EmprestimosClient() {
                       {loan.createdAt ? new Intl.DateTimeFormat("pt-BR").format(loan.createdAt) : "-"}
                     </td>
                     <td className="px-4 py-4">
-                      <StatusText label={loan.uiStatus} />
+                      <StatusText label={loanStatusLabel(loan.uiStatus)} />
                     </td>
                     <td className="px-4 py-4">
-                      <div className="flex items-center justify-end gap-2">
-                        <button
-                          onClick={() => openViewModal(loan)}
-                          className="flex h-8 w-8 items-center justify-center rounded-lg border border-slate-700 bg-slate-800 text-slate-300 transition-colors hover:border-blue-500 hover:text-blue-300"
-                          title="Visualizar"
-                        >
-                          <Eye className="h-4 w-4" />
-                        </button>
-                        {loan.canEdit ? (
-                          <button
-                            onClick={() => openEditModal(loan)}
-                            className="flex h-8 w-8 items-center justify-center rounded-lg border border-amber-500/30 bg-amber-500/10 text-amber-300 transition-colors hover:bg-amber-500/20"
-                            title="Editar"
-                          >
-                            <Edit2 className="h-4 w-4" />
-                          </button>
-                        ) : null}
-                        {loan.canDelete ? (
-                          <button onClick={() => openDeleteModal(loan)} className="flex h-8 w-8 items-center justify-center rounded-lg border border-red-500/30 bg-red-500/10 text-red-400 transition-colors hover:bg-red-500/20" title="Excluir">
-                            <Trash2 className="h-4 w-4" />
-                          </button>
-                        ) : null}
-                      </div>
+                      {renderLoanActions(loan, "desktop")}
                     </td>
                   </tr>
+                  {expandedLoan === loan && (
+                    <tr id={`desktop-loan-${loan.id}`} className="bg-slate-800">
+                      <td colSpan={7} className="p-0">
+                        <LoanFinancialDetails details={financialDetails} />
+                      </td>
+                    </tr>
+                  )}
+                  </Fragment>
                 ))
               )}
             </tbody>
@@ -2094,55 +2201,28 @@ export function EmprestimosClient() {
             </div>
           ) : (
             pageRows.map((loan) => {
-              const debtorDocument = formatDocument(loan.debtor?.document || loan.debtor?.cpf);
-              const subtitle = debtorDocument && debtorDocument !== "-" ? debtorDocument : undefined;
+              const subtitle = loanDocument(loan);
 
               return (
+                <div key={loan.id} onClick={event => handleLoanClick(event, loan.id)} className="min-w-0 cursor-pointer">
                 <MobileDataCard
-                  key={loan.id}
-                  title={loan.debtor?.name || "Cliente excluido"}
+                  className={expandedLoan === loan ? "bg-slate-800" : undefined}
+                  title={renderLoanName(loan, "mobile")}
                   subtitle={<><span>#{loan.id} · {loan.createdAt ? new Intl.DateTimeFormat("pt-BR").format(loan.createdAt) : "-"}</span>{subtitle && <span className="block">{subtitle}</span>}</>}
-                  badge={(
-                    <StatusText label={loan.uiStatus} />
-                  )}
-                  actions={(
-                    <div className="flex items-center justify-end gap-2">
-                      <button
-                        onClick={() => openViewModal(loan)}
-                        className="inline-flex h-10 w-10 items-center justify-center rounded-xl bg-[#4F7EF7] text-white shadow-[0_8px_18px_rgba(79,126,247,0.3)] transition-colors hover:bg-[#3b6ef0]"
-                        title="Visualizar"
-                        aria-label={`Visualizar empréstimo #${loan.id}`}
-                      >
-                        <Eye className="h-4 w-4" /> Detalhes
-                      </button>
-                      {loan.canEdit ? (
-                        <button
-                          onClick={() => openEditModal(loan)}
-                          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-amber-200 bg-amber-50 text-amber-700 transition-colors hover:bg-amber-100"
-                          title="Editar"
-                          aria-label={`Editar empréstimo #${loan.id}`}
-                        >
-                          <Edit2 className="h-4 w-4" />
-                        </button>
-                      ) : null}
-                      {loan.canDelete ? (
-                        <button
-                          onClick={() => openDeleteModal(loan)}
-                          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-red-200 bg-red-50 text-red-600 transition-colors hover:bg-red-100"
-                          title="Excluir"
-                          aria-label={`Excluir empréstimo #${loan.id}`}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      ) : null}
-                    </div>
-                  )}
+                  badge={<StatusText label={loanStatusLabel(loan.uiStatus)} />}
+                  actions={renderLoanActions(loan, "mobile")}
                 >
                   <div className="grid grid-cols-2 gap-2.5">
-                    <MobileDataCardRow label="Principal" value={formatCurrency(loan.principal)} />
+                    <MobileDataCardRow label="Emprestado" value={formatCurrency(loan.principal)} />
                     <MobileDataCardRow label="Total contratado" emphasis value={formatCurrency(loan.total)} />
                   </div>
+                  {expandedLoan === loan && (
+                    <div id={`mobile-loan-${loan.id}`} className="mt-3">
+                      <LoanFinancialDetails details={financialDetails} />
+                    </div>
+                  )}
                 </MobileDataCard>
+                </div>
               );
             })
           )}
@@ -2186,32 +2266,16 @@ export function EmprestimosClient() {
           onClose={closeViewModal}
           title={selectedLoanView.debtorName}
           subtitle={`Empréstimo #${selectedLoanView.id}`}
-          size="max-w-xl"
+          size={`max-w-xl ${viewStyles.dialog}`}
+          bodyClassName={viewStyles.body}
           icon={Banknote}
-          footer={canWriteOffSelectedLoan || canReactivateSelectedLoan || canEditSelectedLoan ? (
-            <>
-              {canWriteOffSelectedLoan ? (
-                <ModalBtnGhost onClick={openWriteOffModal}>Marcar como perdido</ModalBtnGhost>
-              ) : null}
-              {canReactivateSelectedLoan ? (
-                <ModalBtnPrimary onClick={openReactivateModal}>
-                  Reativar empréstimo
-                </ModalBtnPrimary>
-              ) : null}
-              {canEditSelectedLoan && selectedLoan ? (
-                <ModalBtnPrimary
-                  onClick={() => {
-                    closeViewModal();
-                    openEditModal(selectedLoan);
-                  }}
-                >
-                  Editar empréstimo
-                </ModalBtnPrimary>
-              ) : null}
-            </>
+          footer={selectedLoan?.uiStatus === "Perdido" ? (
+            <ModalBtnPrimary onClick={openReactivateModal}>Reativar empréstimo</ModalBtnPrimary>
+          ) : selectedLoan?.metrics.active ? (
+            <ModalBtnGhost onClick={openWriteOffModal}>Marcar como perdido</ModalBtnGhost>
           ) : null}
         >
-          <section className="pb-5 pt-1" aria-label="Resumo financeiro">
+          <section className={viewStyles.summary} aria-label="Resumo financeiro">
             <ModalBalance
               label={selectedLoanView.status === "Perdido" ? "Saldo baixado" : "Saldo em aberto"}
               value={formatCurrency(selectedLoanView.status === "Perdido" ? selectedLoanView.writtenOffReceivable : selectedLoanOutstanding)}
@@ -2229,67 +2293,67 @@ export function EmprestimosClient() {
             ))}
           </div>
 
-          {loanViewTab === "Parcelas" ? (
-            selectedLoanView.installments.length === 0 ? (
-              <p className="py-6 text-sm text-[#526079]">Nenhuma parcela cadastrada.</p>
-            ) : (
-              <table className="loan-schedule w-full text-left text-xs sm:text-sm">
-                <caption className="sr-only">Cronograma de parcelas</caption>
-                <thead className="text-xs text-[#526079]"><tr>
-                  <th scope="col" className="py-3 pr-2 font-medium">Nº</th>
-                  <th scope="col" className="font-medium">Vencimento</th>
-                  <th scope="col" className="px-1 font-medium">Situação</th>
-                  <th scope="col" className="text-right font-medium">Valor</th>
-                </tr></thead>
-                <tbody className="divide-y divide-slate-100">
+          <div key={loanViewTab} className={viewStyles.tabContent} role="region" aria-label={loanViewTab} tabIndex={0}>
+            {loanViewTab === "Parcelas" ? (
+              selectedLoanView.installments.length === 0 ? (
+                <p className="py-6 text-sm text-[#526079]">Nenhuma parcela cadastrada.</p>
+              ) : (
+                <table className="loan-schedule w-full text-left text-xs sm:text-sm">
+                  <caption className="sr-only">Cronograma de parcelas</caption>
+                  <thead className="text-xs text-[#526079]"><tr>
+                    <th scope="col" className="py-3 pr-2 font-medium">Nº</th>
+                    <th scope="col" className="font-medium">Vencimento</th>
+                    <th scope="col" className="px-1 font-medium">Situação</th>
+                    <th scope="col" className="text-right font-medium">Valor</th>
+                  </tr></thead>
                   {selectedLoanView.installments.map((item) => (
-                    <tr key={item.id} className="border-t border-slate-100 text-slate-900">
-                      <th scope="row" className="py-3.5 pr-2 font-medium tabular-nums">{String(item.number || "–").padStart(2, "0")}</th>
-                      <td className="py-3 tabular-nums">{item.dueDate}
-                        {item.statusLabel === "Pago" && item.paymentDate !== "-" && <small className="block text-[#526079]">Paga em {item.paymentDate}</small>}
-                      </td>
-                      <td className="px-1"><StatusText label={item.statusLabel === "Pendente" ? "A vencer" : item.statusLabel} /></td>
-                      <td className="text-right font-semibold tabular-nums">{formatCurrency(item.amount)}
-                        {item.outstandingAmount > 0 && item.outstandingAmount < item.amount && <small className="block font-normal text-[#526079]">Em aberto {formatCurrency(item.outstandingAmount)}</small>}
-                      </td>
-                    </tr>
+                    <tbody key={item.id} className="border-t border-slate-100 tabular-nums">
+                      <tr className="text-slate-900">
+                        <th scope="rowgroup" className="pt-3 pr-2 font-medium">{String(item.number || "–").padStart(2, "0")}</th>
+                        <td className="pt-3">{item.dueDate}
+                          {item.statusLabel === "Pago" && item.paymentDate !== "-" && <small className="block text-[#526079]">Paga em {item.paymentDate}</small>}
+                        </td>
+                        <td className="px-1 pt-3"><StatusText label={item.statusLabel === "Pendente" ? "A vencer" : item.statusLabel} /></td>
+                        <td className="pt-3 text-right font-semibold">{formatCurrency(item.amount)}
+                          {item.outstandingAmount > 0 && item.outstandingAmount < item.amount && <small className="block font-normal text-[#526079]">Em aberto {formatCurrency(item.outstandingAmount)}</small>}
+                        </td>
+                      </tr>
+                      <tr>
+                        <td colSpan={4} className="pt-1 pb-3 text-xs text-[#526079]">
+                          <div className="flex flex-wrap justify-end gap-x-4 gap-y-1">
+                            <span>Principal {formatCurrency(item.principalAmount)}</span>
+                            <span>Juros {formatCurrency(Math.max(item.interestAmount - item.lateFeeAmount, 0))}</span>
+                            {item.lateFeeAmount > 0 && <span>Acréscimo cobrado {formatCurrency(item.lateFeeAmount)}</span>}
+                          </div>
+                        </td>
+                      </tr>
+                    </tbody>
                   ))}
-                </tbody>
-              </table>
-            )
-          ) : (
-            <div className="space-y-5 py-4">
-              <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
-                {[
-                  ["Data de início", selectedLoanView.startDate],
-                  ["Primeiro vencimento", selectedLoanView.firstDueDate],
-                  ["Frequência", selectedLoanView.paymentFrequencyLabel],
-                  ["Plano", `${selectedLoanView.installmentsCount} × ${formatCurrency(selectedLoanView.installmentAmount)}`],
-                  [selectedLoanView.interestTypeLabel, selectedLoanView.rateValue],
-                  ["Juros do contrato", formatCurrency(selectedLoanView.totalInterest)],
-                  ["Criado em", selectedLoanView.createdAt],
-                  ...(selectedLoanView.debtorDocument !== "-" ? [["Documento do cliente", selectedLoanView.debtorDocument]] : []),
-                ].map(([label, value]) => <div key={label}><dt className="text-xs text-[#526079]">{label}</dt><dd className="mt-0.5 font-medium text-slate-900">{value}</dd></div>)}
-              </dl>
-              {selectedLoanView.status === "Perdido" && <section className="border-t border-slate-200 pt-3 text-sm">
-                <h4 className="font-semibold">Perda registrada em {selectedLoanView.writtenOffAt}</h4>
-                <p>Capital perdido {formatCurrency(selectedLoanView.writtenOffPrincipal)}</p>
-                {selectedLoanView.writeOffReason && <p className="whitespace-pre-wrap break-words">{selectedLoanView.writeOffReason}</p>}
-              </section>}
-              {selectedLoanView.observations && <section className="text-sm"><h4 className="font-semibold">Observações</h4><p className="whitespace-pre-wrap break-words">{selectedLoanView.observations}</p></section>}
-              {selectedLoanView.installments.length > 0 && <section className="border-t border-slate-200 pt-4">
-                <h4 className="mb-2 text-sm font-semibold">Composição das parcelas</h4>
-                <ul className="divide-y divide-slate-100">
-                  {selectedLoanView.installments.map((item) => <li key={item.id} className="flex gap-3 py-2 text-sm">
-                    <span className="font-semibold">#{item.number || "–"}</span>
-                    <span className="text-[#46546a]">Principal {formatCurrency(item.principalAmount)} · Juros {formatCurrency(Math.max(item.interestAmount - item.lateFeeAmount, 0))}
-                      {item.lateFeeAmount > 0 && ` · Acréscimo cobrado ${formatCurrency(item.lateFeeAmount)}`}
-                    </span>
-                  </li>)}
-                </ul>
-              </section>}
-            </div>
-          )}
+                </table>
+              )
+            ) : (
+              <div className="space-y-5 py-4">
+                <dl className="grid grid-cols-2 gap-x-4 gap-y-3 text-sm">
+                  {[
+                    ["Data de início", selectedLoanView.startDate],
+                    ["Primeiro vencimento", selectedLoanView.firstDueDate],
+                    ["Frequência", selectedLoanView.paymentFrequencyLabel],
+                    ["Plano", `${selectedLoanView.installmentsCount} × ${formatCurrency(selectedLoanView.installmentAmount)}`],
+                    [selectedLoanView.interestTypeLabel, selectedLoanView.rateValue],
+                    ["Juros do contrato", formatCurrency(selectedLoanView.totalInterest)],
+                    ["Criado em", selectedLoanView.createdAt],
+                    ...(selectedLoanView.debtorDocument !== "-" ? [["Documento do cliente", selectedLoanView.debtorDocument]] : []),
+                  ].map(([label, value]) => <div key={label}><dt className="text-xs text-[#526079]">{label}</dt><dd className="mt-0.5 font-medium text-slate-900">{value}</dd></div>)}
+                </dl>
+                {selectedLoanView.status === "Perdido" && <section className="border-t border-slate-200 pt-3 text-sm">
+                  <h4 className="font-semibold">Perda registrada em {selectedLoanView.writtenOffAt}</h4>
+                  <p>Capital perdido {formatCurrency(selectedLoanView.writtenOffPrincipal)}</p>
+                  {selectedLoanView.writeOffReason && <p className="whitespace-pre-wrap break-words">{selectedLoanView.writeOffReason}</p>}
+                </section>}
+                {selectedLoanView.observations && <section className="text-sm"><h4 className="font-semibold">Observações</h4><p className="whitespace-pre-wrap break-words">{selectedLoanView.observations}</p></section>}
+              </div>
+            )}
+          </div>
         </ModalBase>
       ) : null}
 

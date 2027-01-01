@@ -142,6 +142,20 @@ test("histórico pagina no servidor com 5/10 registros e desempate estável", as
   assert.ok(first.body.rows[0].startDate > next.body.rows[0].startDate);
 });
 
+test("a expansão mostra só o contrato selecionado, com os mesmos valores do histórico", async () => {
+  const history = await get(`tables/debtors/${manyId}/loans?page=3`);
+  for (const row of history.body.rows.slice(0, 2)) {
+    const path = `tables/loans/${row.loanId}/financial-summary`;
+    const result = await get(path);
+    assert.equal(result.status, 200);
+    assert.deepEqual(result.body.data, row);
+    assert.equal((await get(path, otherCookie)).status, 404);
+    assert.equal((await get(path, "")).status, 401);
+  }
+  assert.equal((await get("tables/loans/0/financial-summary")).status, 400);
+  assert.equal((await get("tables/loans/2147483647/financial-summary")).status, 404);
+});
+
 test("ordena o histórico por status antes de paginar", async () => {
   const client = await prisma.client.create({ data: { ownerUserId: userId, name: "Status sort", phone: "1" } });
   const fixtures = [

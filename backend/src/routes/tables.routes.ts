@@ -3,7 +3,7 @@ import { requireAuthApi } from "../middleware/auth";
 import { replaceTableSchema, tableNameSchema } from "../schemas/tables.schemas";
 import { getTableData, replaceTableData } from "../services/table-sync.service";
 import { z } from "zod";
-import { getClientsOverview, getClientFinancialSummary, getClientLoansPage } from "../services/client-financials.service";
+import { getClientsOverview, getClientFinancialSummary, getClientLoansPage, getLoanFinancialSummary } from "../services/client-financials.service";
 import { AppError } from "../middleware/error-handler";
 
 const router = Router();
@@ -44,6 +44,14 @@ router.get("/debtors/:clientId/loans", async (req, res) => {
   }).parse(req.query);
   res.setHeader("Cache-Control", "no-store");
   return res.json(await getClientLoansPage(userId, clientId, page, pageSize, sortStatus));
+});
+
+router.get("/loans/:loanId/financial-summary", async (req, res) => {
+  const userId = readUserId(req);
+  if (!Number.isFinite(userId)) return res.status(401).json({ message: "Nao autenticado" });
+  const loanId = z.coerce.number().int().positive().max(2147483647).parse(req.params.loanId);
+  res.setHeader("Cache-Control", "no-store");
+  return res.json({ data: await getLoanFinancialSummary(userId, loanId) });
 });
 
 router.get("/:tableName", async (req, res) => {

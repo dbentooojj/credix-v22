@@ -202,6 +202,9 @@
   .reading-theme .loan-schedule :is(td,th) { padding: 0; }
   .reading-theme .loan-schedule :is(td,th):nth-child(3) { grid-column: 2; grid-row: 2; }
   .reading-theme .loan-schedule :is(td,th):last-child { grid-column: 3; grid-row: 1 / span 2; }
+  .reading-theme .loan-schedule tbody tr:first-child { padding-bottom: .25rem; }
+  .reading-theme .loan-schedule tbody tr:last-child { display: block; padding-top: 0; }
+  .reading-theme .loan-schedule td[colspan] { display: block; }
 }
 @media (max-width: 420px) {
   .reading-theme .filter-fields[data-open="true"] { grid-template-columns: minmax(0, 1fr); }
