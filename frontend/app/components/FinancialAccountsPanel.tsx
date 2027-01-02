@@ -1,8 +1,8 @@
 "use client";
 
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Archive, ArrowLeftRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, FileDown, Trash2, Wallet, WalletCards } from "lucide-react";
+import { Archive, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, FileDown, SlidersHorizontal, Trash2, Wallet, WalletCards } from "lucide-react";
 import { formatCurrencyInput, parseCurrencyInput } from "../../utils/currencyInput";
 import { getTodayIsoInAppTimeZone } from "../../utils/dateOnlyStatus";
 import { FinancialAccountSelect, useFinancialAccounts } from "./FinancialAccountSelect";
@@ -10,26 +10,43 @@ import { ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass 
 import { useToast } from "./ToastProvider";
 
 type Movement = { id: string; financialAccountId: number; type: "income" | "expense"; amount: number; category: string; date: string; createdAt: string; description: string; displayDescription?: string; status: string };
-type StatementSummary = { income: number; expense: number; dailyBalances?: Record<string, number> };
-type MovementPage = { data: Movement[]; summary?: StatementSummary; pagination: { page: number; pageSize: number; total: number; totalPages: number } };
+type StatementSummary = {
+  openingBalance: number;
+  income: number;
+  expense: number;
+  closingBalance: number;
+  result: number;
+  filtered: boolean;
+  dailyBalances: Record<string, number>;
+  dailyClosingBalances?: Record<string, number>;
+};
+type MovementPage = {
+  data: Movement[];
+  summary?: StatementSummary;
+  pagination: { page: number; pageSize: number; offset: number; total: number; totalPages: number };
+};
 const statementFilterClass =
   "min-h-[44px] w-full rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 text-sm text-slate-800 placeholder:text-slate-400 focus:border-[#4F7EF7] focus:outline-none focus:ring-2 focus:ring-[#4F7EF7]/15 disabled:bg-slate-50 disabled:opacity-60 transition";
 const STATEMENT_PAGE_SIZE = 20;
+const DEFAULT_STATEMENT_PERIOD = "Este mês";
 const statementPeriods = ["Hoje", "7 dias", "30 dias", "Este mês", "Tudo", "Personalizado"] as const;
 type StatementPeriod = (typeof statementPeriods)[number];
 const ACCOUNTS_EXPANDED_KEY = "credix:carteira:contas-abertas";
 const HIDDEN_AMOUNT = "R$ ••••••";
 const money = (amount: number) => amount.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
-const formatMovementDate = (date: string) => {
-  const [year, month, day] = date.split("-");
-  if (!day || !month || !year) return date;
-
-  return new Intl.DateTimeFormat("pt-BR", {
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(Number(year), Number(month) - 1, Number(day))));
+const weekdayFormat = new Intl.DateTimeFormat("pt-BR", { weekday: "long", timeZone: "UTC" });
+const monthFormat = new Intl.DateTimeFormat("pt-BR", { month: "short", timeZone: "UTC" });
+const shortDate = (date: string) => date.split("-").reverse().join("/");
+const monthName = (date: string) => monthFormat.format(new Date(date)).replace(".", "");
+function statementRange(first: string, last: string) {
+  const label = (date: string) => `${Number(date.slice(8))} ${monthName(date)} ${date.slice(0, 4)}`;
+  return first === last ? label(first) : `${label(first)} – ${label(last)}`;
+}
+const movementDayLabel = (date: string, today: string) => {
+  if (date === today) return "Hoje";
+  if (Date.parse(today) - Date.parse(date) === 86400000) return "Ontem";
+  const weekday = weekdayFormat.format(new Date(date));
+  return weekday[0].toUpperCase() + weekday.slice(1);
 };
 const formatMovementTime = (createdAt: string) => {
   const timestamp = new Date(createdAt);
@@ -313,21 +330,53 @@ export function FinancialAccountsPanel({ onMovementsChanged, masked = false }: {
   </section>;
 }
 
+function StatementOverview({ summary, count }: { summary: StatementSummary; count: number }) {
+  const result = summary.result ?? (summary.income - summary.expense);
+  const signColor = (value: number) => value < 0 ? "text-rose-700" : value > 0 ? "text-emerald-700" : "text-slate-900";
+  const metrics = [
+    { label: "Saldo anterior", value: summary.openingBalance, color: "text-slate-900" },
+    { label: "Entradas", value: summary.income, color: "text-emerald-700" },
+    { label: "Saídas", value: summary.expense, color: "text-rose-700" },
+    { label: "Saldo final", value: summary.closingBalance, color: signColor(summary.closingBalance) },
+  ];
+  return <section className="statement-summary mt-5 text-sm text-slate-600" aria-label="Resumo do extrato">
+    <dl>
+      {metrics.map(({ label, value, color }) => (
+        <div key={label}>
+          <dt>{label}</dt>
+          <dd className={`mt-1 text-xl font-semibold tabular-nums ${color}`}>{value == null ? "—" : money(value)}</dd>
+        </div>
+      ))}
+    </dl>
+    <div className="statement-result">
+      <span>{summary.filtered ? "Resultado filtrado" : "Resultado do período"}
+        <strong className={`text-base font-semibold tabular-nums ${signColor(result)}`}>
+          {money(result)}
+        </strong>
+      </span>
+      <span>{count} {count === 1 ? "movimentação" : "movimentações"}</span>
+    </div>
+    {summary.filtered && <p className="mt-2 text-xs">Os saldos incluem todas as movimentações da conta. Os filtros se aplicam às entradas, saídas e ao resultado de cada dia.</p>}
+  </section>;
+}
+
 export function FinancialStatementPanel({ compact = false, masked = false }: { compact?: boolean; masked?: boolean }) {
   const { accounts } = useFinancialAccounts();
-  const paginationRef = useRef<HTMLDivElement>(null);
-  const paginationTopRef = useRef<number | null>(null);
   const [movements, setMovements] = useState<Movement[]>([]);
+  const [daysExpanded, setDaysExpanded] = useState<boolean | null>(null);
+  const [dayOverrides, setDayOverrides] = useState<Record<string, boolean>>({});
   const [filter, setFilter] = useState<number | null>(null);
-  const [period, setPeriod] = useState<StatementPeriod>("30 dias");
-  const [{ startDate, endDate }, setDates] = useState(() => statementDates("30 dias"));
+  const [period, setPeriod] = useState<StatementPeriod>(DEFAULT_STATEMENT_PERIOD);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [{ startDate, endDate }, setDates] = useState(() => statementDates(DEFAULT_STATEMENT_PERIOD));
   const [type, setType] = useState("");
   const [category, setCategory] = useState("");
   const [searchInput, setSearchInput] = useState("");
   const [search, setSearch] = useState("");
   const [hideTransfers, setHideTransfers] = useState(true);
-  const [summary, setSummary] = useState<StatementSummary>({ income: 0, expense: 0 });
+  const [summary, setSummary] = useState<StatementSummary | null>(null);
   const [page, setPage] = useState(1);
+  const [pageOffset, setPageOffset] = useState(0);
   const [totalMovements, setTotalMovements] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
   const [loadingMovements, setLoadingMovements] = useState(true);
@@ -401,6 +450,7 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
       });
       if (filter !== null) params.set("accountId", String(filter));
       if (!compact) {
+        params.set("groupByDay", "true");
         if (hideTransfers) params.set("hideTransfers", "true");
         if (startDate) params.set("startDate", startDate);
         if (endDate) params.set("endDate", endDate);
@@ -417,12 +467,14 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
         if (!response.ok) throw new Error("Não foi possível carregar o extrato.");
         const result = await response.json() as MovementPage;
         setMovements(result.data);
+        setPageOffset(result.pagination.offset ?? (page - 1) * STATEMENT_PAGE_SIZE);
         setTotalMovements(result.pagination.total);
         setTotalPages(result.pagination.totalPages);
-        setSummary(result.summary ?? { income: 0, expense: 0 });
+        setSummary(result.summary ?? null);
       } catch (error) {
         if (error instanceof DOMException && error.name === "AbortError") return;
         setMovements([]);
+        setSummary(null);
         setTotalMovements(0);
         setTotalPages(0);
         setMovementsError(error instanceof Error ? error.message : "Não foi possível carregar o extrato.");
@@ -434,18 +486,6 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
     return () => controller.abort();
   }, [compact, filter, page, startDate, endDate, type, category, search, hideTransfers]);
 
-  useLayoutEffect(() => {
-    if (loadingMovements || paginationTopRef.current === null) return;
-
-    const paginationElement = paginationRef.current;
-    if (paginationElement) {
-      const currentTop = paginationElement.getBoundingClientRect().top;
-      window.scrollBy({ top: currentTop - paginationTopRef.current, behavior: "auto" });
-    }
-
-    paginationTopRef.current = null;
-  }, [loadingMovements, movements]);
-
   const movementsByDate = Array.from(
     movements.reduce((groups, row) => {
       const rows = groups.get(row.date) ?? [];
@@ -454,26 +494,37 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
       return groups;
     }, new Map<string, Movement[]>()),
   );
+  const isDayOpen = (date: string) => dayOverrides[date] ?? daysExpanded ?? (date === movementsByDate[0]?.[0]);
+  const allDaysClosed = movementsByDate.every(([date]) => !isDayOpen(date));
+  const toggleAllDays = () => {
+    setDaysExpanded(allDaysClosed);
+    setDayOverrides({});
+  };
   const resetPage = () => setPage(1);
   const changePage = (nextPage: number) => {
     if (loadingMovements || nextPage === page || nextPage < 1 || nextPage > totalPages) return;
-    paginationTopRef.current = paginationRef.current?.getBoundingClientRect().top ?? null;
     setPage(nextPage);
+    window.scrollTo({ top: 0, behavior: "instant" });
   };
-  const resetFilters = (next: Exclude<StatementPeriod, "Personalizado">) => {
+  const applyPeriod = (next: StatementPeriod) => {
+    setPeriod(next);
+    if (next === "Personalizado") {
+      setFiltersOpen(true);
+      return;
+    }
     setDates(statementDates(next));
+    resetPage();
+  };
+  const resetFilters = () => {
+    applyPeriod("Tudo");
     setFilter(null);
     setType("");
     setCategory("");
     setSearchInput("");
     setSearch("");
     setHideTransfers(true);
-    resetPage();
   };
-  const applyPeriod = (next: StatementPeriod) => {
-    setPeriod(next);
-    if (next !== "Personalizado") resetFilters(next);
-  };
+  const activeFilterCount = [filter, type, category.trim(), search, period === "Personalizado", !hideTransfers].filter(Boolean).length;
 
   if (compact) return <section className="mobile-statement rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -497,134 +548,194 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
     </div>
   </section>;
 
-  return <section className="mobile-statement rounded-3xl border border-slate-200 bg-white p-5 sm:p-7">
-    <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold text-slate-900">Movimentações</h2><button type="button" className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" onClick={openExport}>Exportar PDF</button></div>
-    <div role="group" aria-label="Período do extrato" className="statement-periods">
-      {statementPeriods.map((option) => (
+  const today = getTodayIsoInAppTimeZone();
+  return <>
+    <section className="mobile-statement rounded-2xl border border-slate-200 bg-white p-5 sm:px-7">
+      <div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-lg font-bold text-slate-900">Movimentações</h2><button type="button" className="rounded-xl bg-blue-600 px-4 py-2 text-sm font-semibold text-white hover:bg-blue-700" onClick={openExport}>Exportar PDF</button></div>
+      <div role="group" aria-label="Período do extrato" className="statement-periods">
+        {statementPeriods.map((option) => (
+          <button
+            key={option}
+            type="button"
+            aria-pressed={period === option}
+            aria-expanded={option === "Personalizado" ? filtersOpen : undefined}
+            aria-controls={option === "Personalizado" ? "statement-custom-filters" : undefined}
+            onClick={() => applyPeriod(option)}
+          >
+            {option === "Personalizado" && <CalendarDays size={16} aria-hidden="true" />}
+            {option}
+          </button>
+        ))}
         <button
-          key={option}
           type="button"
-          aria-pressed={period === option}
-          aria-expanded={option === "Personalizado" ? period === option : undefined}
-          aria-controls={option === "Personalizado" ? "statement-custom-filters" : undefined}
-          onClick={() => applyPeriod(option)}
+          className="col-span-full border border-slate-300 md:ml-auto"
+          aria-expanded={filtersOpen}
+          aria-controls="statement-custom-filters"
+          onClick={() => setFiltersOpen((open) => !open)}
         >
-          {option === "Personalizado" && <CalendarDays size={16} aria-hidden="true" />}
-          {option}
+          <SlidersHorizontal size={16} aria-hidden="true" />
+          Filtros{activeFilterCount > 0 ? ` (${activeFilterCount})` : ""}
+          <ChevronDown size={16} aria-hidden="true" className={filtersOpen ? "rotate-180" : ""} />
         </button>
-      ))}
-    </div>
-    <div id="statement-custom-filters" hidden={period !== "Personalizado"} className="mt-2 border-t border-slate-200 pt-4">
-      <div className="filter-bar grid gap-3 md:grid-cols-2 lg:grid-cols-3">
-        <label className="text-xs font-semibold text-slate-600">Data inicial
-          <input aria-label="Data inicial" type="date" className={statementFilterClass} max={endDate || undefined} value={startDate}
-            onChange={(e) => {
-              const value = e.target.value;
-              setDates({ startDate: value, endDate: endDate && value > endDate ? value : endDate });
-              resetPage();
-            }} />
-        </label>
-        <label className="text-xs font-semibold text-slate-600">Data final
-          <input aria-label="Data final" type="date" className={statementFilterClass} min={startDate || undefined} value={endDate}
-            onChange={(e) => {
-              const value = e.target.value;
-              setDates({ startDate: value && value < startDate ? value : startDate, endDate: value });
-              resetPage();
-            }} />
-        </label>
-        <label className="text-xs font-semibold text-slate-600">Conta
-          <select aria-label="Filtrar extrato por conta" className={statementFilterClass} value={filter ?? ""}
-            onChange={(e) => { setFilter(Number(e.target.value) || null); resetPage(); }}>
-            <option value="">Todas as contas</option>
-            {accounts.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
-          </select>
-        </label>
-        <label className="text-xs font-semibold text-slate-600">Tipo
-          <select className={statementFilterClass} value={type} onChange={(e) => { setType(e.target.value); resetPage(); }}>
-            <option value="">Entradas e saídas</option>
-            <option value="income">Entradas</option>
-            <option value="expense">Saídas</option>
-          </select>
-        </label>
-        <label className="text-xs font-semibold text-slate-600">Categoria
-          <input className={statementFilterClass} placeholder="Buscar categoria" value={category}
-            onChange={(e) => { setCategory(e.target.value); resetPage(); }} />
-        </label>
-        <form className="flex min-w-0 items-end gap-2" onSubmit={(e) => { e.preventDefault(); setSearch(searchInput.trim()); resetPage(); }}>
-          <label className="min-w-0 flex-1 text-xs font-semibold text-slate-600">Buscar
-            <input className={statementFilterClass} placeholder="Descrição, cliente ou empréstimo" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
+      </div>
+      <div id="statement-custom-filters" hidden={!filtersOpen} className="mt-2 border-t border-slate-200 pt-4">
+        <div className="filter-bar grid gap-3 md:grid-cols-2 lg:grid-cols-3">
+          <label className="text-xs font-semibold text-slate-600">Data inicial
+            <input aria-label="Data inicial" type="date" className={statementFilterClass} max={endDate || undefined} value={startDate}
+              onChange={(e) => {
+                const value = e.target.value;
+                setPeriod("Personalizado");
+                setDates({ startDate: value, endDate: endDate && value > endDate ? value : endDate });
+                resetPage();
+              }} />
           </label>
-          <button type="submit" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Buscar</button>
-        </form>
+          <label className="text-xs font-semibold text-slate-600">Data final
+            <input aria-label="Data final" type="date" className={statementFilterClass} min={startDate || undefined} value={endDate}
+              onChange={(e) => {
+                const value = e.target.value;
+                setPeriod("Personalizado");
+                setDates({ startDate: value && value < startDate ? value : startDate, endDate: value });
+                resetPage();
+              }} />
+          </label>
+          <label className="text-xs font-semibold text-slate-600">Conta
+            <select aria-label="Filtrar extrato por conta" className={statementFilterClass} value={filter ?? ""}
+              onChange={(e) => { setFilter(Number(e.target.value) || null); resetPage(); }}>
+              <option value="">Todas as contas</option>
+              {accounts.map((row) => <option key={row.id} value={row.id}>{row.name}</option>)}
+            </select>
+          </label>
+          <label className="text-xs font-semibold text-slate-600">Tipo
+            <select className={statementFilterClass} value={type} onChange={(e) => { setType(e.target.value); resetPage(); }}>
+              <option value="">Entradas e saídas</option>
+              <option value="income">Entradas</option>
+              <option value="expense">Saídas</option>
+            </select>
+          </label>
+          <label className="text-xs font-semibold text-slate-600">Categoria
+            <input className={statementFilterClass} placeholder="Buscar categoria" value={category}
+              onChange={(e) => { setCategory(e.target.value); resetPage(); }} />
+          </label>
+          <form className="flex min-w-0 items-end gap-2" onSubmit={(e) => { e.preventDefault(); setSearch(searchInput.trim()); resetPage(); }}>
+            <label className="min-w-0 flex-1 text-xs font-semibold text-slate-600">Buscar
+              <input className={statementFilterClass} placeholder="Descrição, cliente ou empréstimo" value={searchInput} onChange={(e) => setSearchInput(e.target.value)} />
+            </label>
+            <button type="submit" className="rounded-lg border border-slate-300 px-3 py-2 text-sm font-semibold">Buscar</button>
+          </form>
+        </div>
+        <div className="mt-3 flex flex-col items-start md:flex-row md:items-center md:justify-between">
+          <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-slate-700 md:min-h-0">
+            <input type="checkbox" className="h-4 w-4 shrink-0 accent-blue-700" checked={hideTransfers}
+              onChange={(event) => { setHideTransfers(event.target.checked); resetPage(); }} />
+            Ocultar transferências internas
+          </label>
+          <button type="button" className="min-h-[44px] text-xs font-semibold text-blue-700 hover:underline md:min-h-0" onClick={resetFilters}>Limpar filtros</button>
+        </div>
       </div>
-      <div className="mt-3 flex flex-col items-start md:flex-row md:items-center md:justify-between">
-        <label className="flex min-h-[44px] cursor-pointer items-center gap-2 text-sm text-slate-700 md:min-h-0">
-          <input type="checkbox" className="h-4 w-4 shrink-0 accent-blue-700" checked={hideTransfers}
-            onChange={(event) => { setHideTransfers(event.target.checked); resetPage(); }} />
-          Ocultar transferências internas
-        </label>
-        <button type="button" className="min-h-[44px] text-xs font-semibold text-blue-700 hover:underline md:min-h-0" onClick={() => resetFilters("Tudo")}>Limpar filtros</button>
-      </div>
-    </div>
-    <div className="statement-summary mt-5 grid gap-3 border-y border-slate-200 py-4 sm:grid-cols-3">{[["Entradas", summary.income, "text-emerald-700"], ["Saídas", summary.expense, "text-rose-700"], ["Saldo do período", summary.income - summary.expense, "text-slate-900"]].map(([label, value, color]) => <div key={String(label)} className="min-w-0"><p className="text-xs text-slate-500">{label}</p><p className={`mt-1 text-lg font-bold ${color}`}>{money(Number(value))}</p></div>)}</div>
-    <div aria-busy={loadingMovements} className="mt-5 space-y-6">
-      {movementsByDate.map(([movementDate, rows]) => {
-        const dailyTotal = summary.dailyBalances?.[movementDate] ?? rows.reduce((total, row) => total + (row.type === "income" ? row.amount : -row.amount), 0);
+      {summary && <StatementOverview summary={summary} count={totalMovements} />}
+    </section>
+    <section className="statement-history" aria-label="Histórico de movimentações">
+      {movementsByDate.length > 0 && (
+        <div className="statement-tools">
+          <span>{statementRange(movementsByDate[movementsByDate.length - 1][0], movementsByDate[0][0])}</span>
+          <button
+            type="button"
+            className="inline-flex min-h-[44px] items-center gap-2 text-sm font-semibold text-blue-700 hover:underline md:min-h-9"
+            aria-controls="statement-days"
+            onClick={toggleAllDays}
+          >
+            {allDaysClosed ? <ChevronsUpDown size={16} aria-hidden="true" /> : <ChevronsDownUp size={16} aria-hidden="true" />}
+            {allDaysClosed ? "Expandir tudo" : "Recolher tudo"}
+          </button>
+        </div>
+      )}
+      <div id="statement-days" aria-busy={loadingMovements} className="statement-days">
+        {movementsByDate.map(([movementDate, rows]) => {
+          const dailyTotal = summary?.dailyBalances?.[movementDate] ?? rows.reduce((total, row) => total + (row.type === "income" ? row.amount : -row.amount), 0);
+          const closing = summary?.dailyClosingBalances?.[movementDate];
+          const open = isDayOpen(movementDate);
+          const rowsId = `statement-rows-${movementDate}`;
 
-        return <div key={movementDate} className="statement-day">
-        <div className="statement-date flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b px-4 py-3">
-          <span className="text-sm font-bold">{formatMovementDate(movementDate)}</span>
-          <span className="text-xs font-medium text-slate-600">
-            {rows.length} {rows.length === 1 ? "movimentação" : "movimentações"}
-            <span aria-hidden="true" className="mx-2 text-slate-400">•</span>
-            <span className={`font-semibold ${dailyTotal >= 0 ? "text-emerald-700" : "text-rose-700"}`}>
-              Saldo {dailyTotal >= 0 ? "+" : "−"}{money(Math.abs(dailyTotal))}
-            </span>
-          </span>
-        </div>
-        <div className="hidden grid-cols-[minmax(0,1fr)_minmax(8rem,0.35fr)_6rem_9rem] gap-4 border-b border-slate-200 px-4 py-2 text-xs font-semibold text-slate-500 md:grid">
-          <span>Descrição</span><span>Conta</span><span>Horário</span><span className="text-right">Valor</span>
-        </div>
-        <div className="divide-y divide-slate-100">{rows.map((row) => <div key={row.id} className="statement-row grid grid-cols-[minmax(0,1fr)_auto] gap-1 px-4 py-2.5 text-sm md:grid-cols-[minmax(0,1fr)_minmax(8rem,0.35fr)_6rem_9rem] sm:items-center sm:gap-4">
-          <span className="min-w-0 font-medium text-slate-900 sm:truncate" title={row.displayDescription ?? row.description}>{row.displayDescription ?? row.description}</span>
-          <span className="text-xs font-medium text-slate-900 sm:text-sm">{accounts.find((account) => account.id === row.financialAccountId)?.name ?? "Conta não encontrada"}</span>
-          <span className="text-xs font-medium text-slate-900 sm:text-sm">{formatMovementTime(row.createdAt)}</span>
-          <span className={`col-start-2 row-start-1 justify-self-end whitespace-nowrap font-semibold md:col-start-4 sm:text-right ${row.type === "income" ? "text-emerald-700" : "text-rose-700"}`}>{row.type === "income" ? "+" : "−"}{money(row.amount)}</span>
-        </div>)}</div>
-      </div>;
-      })}
-      {loadingMovements && movements.length === 0 ? <p role="status" className="py-6 text-center text-sm text-slate-500">Carregando extrato...</p> : null}
-      {!loadingMovements && movementsError ? <p role="alert" className="py-6 text-center text-sm text-rose-600">{movementsError}</p> : null}
-      {!loadingMovements && !movementsError && movementsByDate.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">Nenhum movimento encontrado.</p> : null}
-    </div>
-    {!movementsError && totalMovements > 0 ? <nav aria-label="Paginação do extrato" className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
-      <p className="text-sm text-slate-500">
-        Mostrando {(page - 1) * STATEMENT_PAGE_SIZE + 1}–{Math.min(page * STATEMENT_PAGE_SIZE, totalMovements)} de {totalMovements}
-      </p>
-      <div ref={paginationRef} className="flex items-center justify-end gap-3">
-        <button
-          type="button"
-          aria-label="Página anterior"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-          disabled={loadingMovements || page <= 1}
-          onClick={() => changePage(page - 1)}
-        >
-          <ChevronLeft aria-hidden="true" className="h-5 w-5" />
-        </button>
-        <span aria-live="polite" className="whitespace-nowrap text-sm font-medium text-slate-600">
-          Página <span className="font-semibold text-slate-800">{page}</span> de {totalPages}
-        </span>
-        <button
-          type="button"
-          aria-label="Próxima página"
-          className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
-          disabled={loadingMovements || page >= totalPages}
-          onClick={() => changePage(page + 1)}
-        >
-          <ChevronRight aria-hidden="true" className="h-5 w-5" />
-        </button>
+          return <div key={movementDate} className="statement-day">
+            <button
+              type="button"
+              className="statement-date"
+              aria-expanded={open}
+              aria-controls={rowsId}
+              onClick={() => setDayOverrides(current => ({ ...current, [movementDate]: !open }))}
+            >
+              <time className="statement-calendar" dateTime={movementDate} aria-label={shortDate(movementDate)}>
+                <b>{movementDate.slice(8)}</b>
+                <span>{monthName(movementDate)}</span>
+              </time>
+              <span className="statement-day-label">
+                <strong>{movementDayLabel(movementDate, today)}</strong>
+                <time className="statement-short-date" dateTime={movementDate}>{shortDate(movementDate)}</time>
+                <small>{rows.length} {rows.length === 1 ? "movimentação" : "movimentações"}</small>
+              </span>
+              <span className="statement-day-values">
+                <strong className={dailyTotal < 0 ? "text-rose-700" : dailyTotal > 0 ? "text-emerald-700" : "text-slate-900"}>
+                  <span className="sr-only">Resultado do dia </span>
+                  {dailyTotal > 0 ? "+" : dailyTotal < 0 ? "−" : ""}{money(Math.abs(dailyTotal))}
+                </strong>
+                {closing != null && <small>Saldo final <span>{money(closing)}</span></small>}
+              </span>
+              <ChevronDown size={18} aria-hidden="true" />
+            </button>
+            <div id={rowsId} hidden={!open} className="statement-entries">
+              {rows.map((row) => {
+                const income = row.type === "income";
+                const Arrow = income ? ArrowDownLeft : ArrowUpRight;
+                const amountColor = income ? "text-emerald-700" : "text-rose-700";
+                return <div key={row.id} className="statement-entry">
+                  <span className={`statement-icon ${amountColor} ${income ? "bg-emerald-50" : "bg-rose-50"}`} aria-hidden="true"><Arrow size={18} /></span>
+                  <span className="statement-entry-info">
+                    <span>{row.displayDescription ?? row.description}</span>
+                    <small>
+                      <span className="sr-only">Conta </span>{accounts.find((account) => account.id === row.financialAccountId)?.name ?? "Conta não encontrada"}
+                      <span aria-hidden="true"> · </span>
+                      <span className="sr-only">Horário </span>{formatMovementTime(row.createdAt)}
+                    </small>
+                  </span>
+                  <strong className={amountColor}>{income ? "+" : "−"}{money(row.amount)}</strong>
+                </div>;
+              })}
+            </div>
+          </div>;
+        })}
+        {loadingMovements && movements.length === 0 ? <p role="status" className="py-6 text-center text-sm text-slate-500">Carregando extrato...</p> : null}
+        {!loadingMovements && movementsError ? <p role="alert" className="py-6 text-center text-sm text-rose-600">{movementsError}</p> : null}
+        {!loadingMovements && !movementsError && movementsByDate.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">Nenhum movimento encontrado.</p> : null}
       </div>
-    </nav> : null}
+      {!movementsError && totalMovements > 0 ? <nav aria-label="Paginação do extrato" className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
+        <p className="text-sm text-slate-500">
+          Mostrando {pageOffset + 1}–{pageOffset + movements.length} de {totalMovements}
+        </p>
+        <div className="flex items-center justify-end gap-3">
+          <button
+            type="button"
+            aria-label="Página anterior"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            disabled={loadingMovements || page <= 1}
+            onClick={() => changePage(page - 1)}
+          >
+            <ChevronLeft aria-hidden="true" className="h-5 w-5" />
+          </button>
+          <span aria-live="polite" className="whitespace-nowrap text-sm font-medium text-slate-600">
+            Página <span className="font-semibold text-slate-800">{page}</span> de {totalPages}
+          </span>
+          <button
+            type="button"
+            aria-label="Próxima página"
+            className="flex h-10 w-10 items-center justify-center rounded-xl border border-slate-300 bg-white text-slate-600 transition-colors hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+            disabled={loadingMovements || page >= totalPages}
+            onClick={() => changePage(page + 1)}
+          >
+            <ChevronRight aria-hidden="true" className="h-5 w-5" />
+          </button>
+        </div>
+      </nav> : null}
+    </section>
     <ModalBase
       open={exportOpen}
       onClose={() => { if (!exporting) setExportOpen(false); }}
@@ -640,5 +751,5 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
       </div>
       {exportError ? <p role="alert" className="mt-3 text-sm font-medium text-red-600">{exportError}</p> : null}
     </ModalBase>
-  </section>;
+  </>;
 }

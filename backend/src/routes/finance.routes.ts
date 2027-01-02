@@ -15,7 +15,7 @@ import { dateToIso, getDateOnlyTodayInTimeZone } from "../lib/date-time";
 import { assertAvailableBalance, FINANCIAL_REVERSAL_CATEGORY, INTERNAL_TRANSFER_CATEGORY, lockFinancialOwner, requireActiveAccount, TRANSFER_REVERSAL_CATEGORY } from "../lib/financial-accounts";
 import { renderFinancialStatementPdf } from "../services/financial-statement-pdf.service";
 import { statementDisplayDescriptions } from "../services/statement-description.service";
-import { statementFilters, statementTotals } from "../services/statement-totals.service";
+import { statementBalances, statementFilters, statementPagination, statementTotals } from "../services/statement-totals.service";
 
 const router = Router();
 
@@ -124,6 +124,7 @@ const statementPdfQuerySchema = z.object({
 }).refine((query) => !query.startDate || !query.endDate || query.startDate <= query.endDate, { message: "Período inválido." });
 
 const transactionListQuerySchema = z.object({
+  groupByDay: z.enum(["true", "false"]).optional(),
   hideTransfers: hideTransfersSchema,
   accountId: z.coerce.number().int().positive().optional(),
   status: transactionStatusSchema.optional(),
@@ -488,22 +489,23 @@ router.get("/transactions/export.pdf", async (req, res) => {
     : null;
   if (query.accountId && !account) throw new AppError("Conta não encontrada.", 404);
 
-  const effectiveEndDate = query.endDate ?? dateToIso(getDateOnlyTodayInTimeZone());
-  const where = transactionFilters(userId, {
-    ...query,
-    status: "completed",
-    endDate: effectiveEndDate,
-  });
-  const rows = await prisma.financeTransaction.findMany({
-    where,
-    include: { financialAccount: { select: { name: true } } },
-    orderBy: [{ date: "desc" }, { id: "desc" }],
-  });
+  const where = transactionFilters(userId, { ...query, status: "completed" });
+  const [rows, balances] = await prisma.$transaction(async (tx) => Promise.all([
+    tx.financeTransaction.findMany({
+      where,
+      include: { financialAccount: { select: { name: true } } },
+      orderBy: [{ date: "desc" }, { id: "desc" }],
+    }),
+    statementBalances(tx, userId, query),
+  ]), { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   if (!rows.length) throw new AppError("Nenhuma movimentação encontrada com os filtros selecionados.", 404);
-  const effectiveStartDate = query.startDate ?? dateToIso(rows[rows.length - 1].date);
+  const today = dateToIso(getDateOnlyTodayInTimeZone());
+  const effectiveStartDate = query.startDate ?? balances.firstDate ?? dateToIso(rows[rows.length - 1].date);
+  const effectiveEndDate = query.endDate ?? (balances.lastDate && balances.lastDate > today ? balances.lastDate : today);
   const displayDescriptions = await statementDisplayDescriptions(prisma, userId, rows);
 
   const document = renderFinancialStatementPdf({
+    balances,
     hideTransfers: query.hideTransfers,
     startDate: effectiveStartDate,
     endDate: effectiveEndDate,
@@ -538,37 +540,45 @@ router.get("/transactions", async (req, res) => {
   const pageSize = query.pageSize ?? 20;
   const where = transactionFilters(userId, query);
 
-  const [rows, total, totals] = await Promise.all([
-    prisma.financeTransaction.findMany({
+  const { rows, pagination, totals, balances } = await prisma.$transaction(async (tx) => {
+    const totals = paginated ? await statementTotals(tx, where) : null;
+    const pagination = totals
+      ? statementPagination(totals.dailyCounts, page, pageSize, query.groupByDay === "true")
+      : null;
+    const rows = await tx.financeTransaction.findMany({
       where,
       include: {
         categoryRef: { select: financeCategoryApiSelect },
         financialAccount: { select: { name: true } },
       },
       orderBy: [{ date: "desc" }, { id: "desc" }],
-      ...(paginated ? { skip: (page - 1) * pageSize, take: pageSize } : {}),
-    }),
-    paginated ? prisma.financeTransaction.count({ where }) : Promise.resolve(0),
-    paginated ? statementTotals(prisma, where) : Promise.resolve(null),
-  ]);
+      ...(pagination ? { skip: pagination.offset, take: pagination.take } : {}),
+    });
+    const balances = paginated && query.status === "completed" ? await statementBalances(tx, userId, query) : null;
+    return { rows, pagination, totals, balances };
+  }, { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead });
   const displayDescriptions = await statementDisplayDescriptions(prisma, userId, rows);
 
+  const pageDays = [...new Set(rows.map(row => dateToIso(row.date)))];
   return res.json({
     data: rows.map((row) => toApiTransaction(row, displayDescriptions.get(row.id))),
-    ...(totals ? {
+    ...(totals && pagination ? {
       summary: {
+        openingBalance: balances?.openingBalance,
+        closingBalance: balances?.closingBalance,
+        filtered: balances?.filtered,
+        result: (totals.incomeCents - totals.expenseCents) / 100,
         income: totals.incomeCents / 100,
         expense: totals.expenseCents / 100,
-        dailyBalances: Object.fromEntries(rows.map(({ date }) => {
-          const day = dateToIso(date);
-          return [day, (totals.dailyCents[day] ?? 0) / 100];
-        })),
+        dailyBalances: Object.fromEntries(pageDays.map(day => [day, (totals.dailyCents[day] ?? 0) / 100])),
+        dailyClosingBalances: balances && Object.fromEntries(pageDays.map(day => [day, balances.dailyClosingBalances[day]])),
       },
       pagination: {
         page,
         pageSize,
-        total,
-        totalPages: Math.ceil(total / pageSize),
+        offset: pagination.offset,
+        total: pagination.total,
+        totalPages: pagination.totalPages,
       },
     } : {}),
   });
