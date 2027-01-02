@@ -2,22 +2,21 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ChevronDown, Fingerprint, KeyRound, LogOut, Menu, UserRound, X } from "lucide-react";
+import { ChevronDown, Fingerprint, KeyRound, LogOut, Menu, X } from "lucide-react";
 import { platformAuthenticatorIsAvailable } from "@simplewebauthn/browser";
-import { sessionFetch } from "../../utils/sessionFetch";
+import { isPhone, sessionFetch } from "../../utils/sessionFetch";
 import { dismissOffer, shouldOfferBiometrics } from "../../utils/rememberedAccount";
 import { supportsPasskeys } from "../../utils/passkeys";
 import { BrandWordmark } from "./BrandWordmark";
 import { BiometricsModal } from "./BiometricsModal";
 import { ChangePasswordModal } from "./ChangePasswordModal";
-import { ModalBase } from "./ModalBase";
 import type { User } from "./useSession";
 
 const row = "flex min-h-12 w-full items-center gap-3 rounded-lg px-3 text-left text-sm font-semibold hover:bg-slate-50";
 
 export function Header({ user, isOpen, onMenuClick }: { user: User; isOpen?: boolean; onMenuClick: () => void }) {
   const [expanded, setExpanded] = useState(false);
-  const [dialog, setDialog] = useState<"profile" | "password" | "biometrics" | "offer" | null>(null);
+  const [dialog, setDialog] = useState<"password" | "biometrics" | "offer" | null>(null);
   const menu = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
 
@@ -47,7 +46,7 @@ export function Header({ user, isOpen, onMenuClick }: { user: User; isOpen?: boo
     if (url.searchParams.has("biometria")) {
       url.searchParams.delete("biometria");
       window.history.replaceState(null, "", url);
-      setDialog("biometrics");
+      if (isPhone()) setDialog("biometrics");
       return;
     }
     if (!shouldOfferBiometrics(user) || !supportsPasskeys()) return;
@@ -114,13 +113,16 @@ export function Header({ user, isOpen, onMenuClick }: { user: User; isOpen?: boo
             <button ref={trigger} type="button" aria-expanded={expanded} aria-controls={expanded ? "account-menu" : undefined}
               onClick={() => { if (isOpen) onMenuClick(); setExpanded(value => !value); }}
               className="flex min-h-11 max-w-full items-center gap-2 rounded-xl border border-slate-200 px-3 font-semibold text-slate-800 hover:bg-slate-50">
-              <span className="truncate text-sm" title={user.name}>{user.name}</span>
+              <span className="truncate text-sm" title={user.name}>
+                <span className="font-normal">Olá, </span>{user.name}
+              </span>
               <ChevronDown aria-hidden="true" size={18} className={expanded ? "shrink-0 rotate-180" : "shrink-0"} />
             </button>
             {expanded && (
               <div id="account-menu" className="absolute right-0 top-full mt-2 w-56 max-w-[85vw] rounded-2xl border border-slate-300 bg-white p-2 shadow-xl">
-                <button type="button" className={row} onClick={() => show("profile")}><UserRound size={18} />Meu perfil</button>
-                <button type="button" className={row} onClick={() => show("biometrics")}><Fingerprint size={18} />Biometria</button>
+                {isPhone() && (
+                  <button type="button" className={row} onClick={() => show("biometrics")}><Fingerprint size={18} />Biometria</button>
+                )}
                 <button type="button" className={row} onClick={() => show("password")}><KeyRound size={18} />Alterar senha</button>
                 <div className="mt-1 border-t border-slate-300 pt-1">
                   <button type="button" className={row + " text-rose-700"} onClick={handleLogout}><LogOut size={18} />Sair</button>
@@ -130,15 +132,7 @@ export function Header({ user, isOpen, onMenuClick }: { user: User; isOpen?: boo
           </div>
         </div>
       </header>
-      {dialog === "profile" && (
-        <ModalBase open onClose={close} title="Meu perfil" icon={UserRound}>
-          <dl className="break-words">
-            <dt className="text-sm text-slate-700">Nome</dt><dd className="mb-4 font-semibold">{user.name}</dd>
-            <dt className="text-sm text-slate-700">E-mail</dt><dd className="font-semibold">{user.email}</dd>
-          </dl>
-        </ModalBase>
-      )}
-      {dialog === "password" && <ChangePasswordModal onClose={close} />}
+      {dialog === "password" && <ChangePasswordModal email={user.email} onClose={close} />}
       {(dialog === "biometrics" || dialog === "offer") && (
         <BiometricsModal user={user} offer={dialog === "offer"} onClose={close} />
       )}

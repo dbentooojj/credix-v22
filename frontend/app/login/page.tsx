@@ -2,11 +2,11 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ChevronRight, Eye, EyeOff, Lock, Mail } from "lucide-react";
+import { ChevronRight, Eye, EyeOff, LoaderCircle, Lock, Mail } from "lucide-react";
 import { BrandWordmark } from "../components/BrandWordmark";
 import { isPhone, sessionFetch } from "../../utils/sessionFetch";
 import { rememberedAccount, type RememberedAccount } from "../../utils/rememberedAccount";
-import { loginWithPasskey, passkeyMessage, supportsPasskeys } from "../../utils/passkeys";
+import { isPasskeyDismissed, loginWithPasskey, passkeyMessage, supportsPasskeys } from "../../utils/passkeys";
 
 export default function LoginPage() {
   const router = useRouter();
@@ -17,6 +17,25 @@ export default function LoginPage() {
   const [account, setAccount] = useState<RememberedAccount | null>(null);
   const [mode, setMode] = useState<"initial" | "welcome" | "password" | "full">("initial");
   const [errorMsg, setErrorMsg] = useState("");
+  const [retryUntil, setRetryUntil] = useState(0);
+  const [secondsLeft, setSecondsLeft] = useState(0);
+
+  useEffect(() => {
+    if (!retryUntil) return;
+    // Derive from the deadline even if the phone suspended the timer.
+    function tick() {
+      const remaining = Math.max(0, Math.ceil((retryUntil - Date.now()) / 1000));
+      setSecondsLeft(remaining);
+      if (!remaining) setRetryUntil(0);
+    }
+    tick();
+    const timer = window.setInterval(tick, 1000);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, [retryUntil]);
 
   useEffect(() => {
     const saved = supportsPasskeys() ? rememberedAccount() : null;
@@ -34,6 +53,7 @@ export default function LoginPage() {
 
   function switchTo(next: "welcome" | "password" | "full") {
     setMode(next);
+    setRetryUntil(0);
     setPassword("");
     setShowPassword(false);
     setEmail("");
@@ -55,14 +75,14 @@ export default function LoginPage() {
       enter();
     } catch (error) {
       switchTo("password");
-      setErrorMsg(passkeyMessage(error));
+      if (!isPasskeyDismissed(error)) setErrorMsg(passkeyMessage(error));
       setLoading(false);
     }
   }
 
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
-    if (loading) return;
+    if (loading || retryUntil) return;
     setLoading(true);
     setErrorMsg("");
 
@@ -76,6 +96,12 @@ export default function LoginPage() {
 
       const payload = await response.json();
 
+      const retryAfter = Number(response.headers.get("Retry-After"));
+      if (response.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0) {
+        setRetryUntil(Date.now() + retryAfter * 1000);
+        setLoading(false);
+        return;
+      }
       if (!response.ok) {
         throw new Error(payload?.message || "E-mail ou senha inválidos.");
       }
@@ -98,9 +124,11 @@ export default function LoginPage() {
           <h1 className="mb-9 break-words text-[1.85rem] font-semibold leading-tight tracking-tight">
             Que bom te ver<br />por aqui, <span className="text-blue-700">{account.firstName}!</span>
           </h1>
-          <button type="button" disabled={loading} onClick={handlePasskey}
-            className="mb-4 min-h-14 w-full rounded-xl bg-blue-600 px-4 text-lg font-bold text-white disabled:opacity-70">
-            {loading ? "Aguardando confirmação…" : "Entrar"}
+          <button type="button" disabled={loading} onClick={handlePasskey} aria-busy={loading}
+            className="mb-4 flex min-h-[52px] w-28 items-center justify-center rounded-lg bg-blue-600 text-lg font-semibold text-white disabled:opacity-70">
+            {loading ? (
+              <><LoaderCircle className="animate-spin" aria-hidden="true" /><span className="sr-only">Aguardando confirmação…</span></>
+            ) : "Entrar"}
           </button>
           <button type="button" disabled={loading} onClick={() => switchTo("password")}
             className="flex min-h-12 items-center gap-1 font-semibold text-blue-700">
@@ -127,7 +155,7 @@ export default function LoginPage() {
 
         <form onSubmit={handleLogin} className="space-y-5">
           {mode === "password" ? (
-            <input type="hidden" autoComplete="username" name="username" value={account?.email} />
+            <input hidden type="email" autoComplete="username" name="username" value={account?.email} readOnly />
           ) : <div>
             <label htmlFor="email" className="mb-2 block text-base font-semibold text-slate-700">
               E-mail
@@ -140,10 +168,11 @@ export default function LoginPage() {
               <input
                 id="email"
                 type="email"
+                name="username"
                 value={email}
-                onChange={(e) => setEmail(e.target.value)}
+                onChange={(e) => { setEmail(e.target.value); setRetryUntil(0); }}
                 required
-                autoComplete="email"
+                autoComplete="username"
                 className="min-h-12 w-full rounded-xl border border-slate-400 bg-white py-3 pl-10 pr-4 text-base text-slate-900 outline-none transition placeholder:text-slate-700 focus:border-[#4F7EF7]/60"
                 placeholder="seu@email.com"
               />
@@ -161,6 +190,7 @@ export default function LoginPage() {
               />
               <input
                 id="password"
+                name="password"
                 type={showPassword ? "text" : "password"}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
@@ -180,6 +210,14 @@ export default function LoginPage() {
             </div>
           </div>
 
+          {retryUntil > 0 && (
+            <p className="text-center text-base font-medium text-slate-700">
+              Muitas tentativas. Tente novamente em{" "}
+              <span role="timer" className="tabular-nums">
+                {String(Math.floor(secondsLeft / 60)).padStart(2, "0")}:{String(secondsLeft % 60).padStart(2, "0")}
+              </span>.
+            </p>
+          )}
           {errorMsg && (
             <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-base font-medium text-rose-700">
               {errorMsg}
@@ -188,7 +226,7 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || retryUntil > 0}
             className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#4F7EF7] px-4 py-3 text-base font-bold text-white transition hover:bg-[#3B6EF0] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#4F7EF7]/20 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-65"
           >
             {loading ? (

@@ -17,6 +17,8 @@ class PasskeyRequestError extends Error {
   }
 }
 
+export class PasskeyReauthRequired extends PasskeyRequestError {}
+
 async function request<T>(path: string, body?: object): Promise<T> {
   const response = await sessionFetch("/auth/passkeys" + path, {
     method: body ? "POST" : "GET",
@@ -25,14 +27,31 @@ async function request<T>(path: string, body?: object): Promise<T> {
     cache: "no-store",
   });
   const payload = await response.json();
+  if (response.status === 403 && payload.code === "REAUTH_REQUIRED") {
+    throw new PasskeyReauthRequired(payload.message, response.status);
+  }
   if (!response.ok) throw new PasskeyRequestError(payload.message || "Tente novamente.", response.status);
   return payload;
 }
 
 export const listPasskeys = () => request<Passkey[]>("");
-export const removePasskey = (id: string, password: string) => request("/remove", { id, password });
 
-export async function registerPasskey(name: string, password: string) {
+export async function removePasskey(id: string, password: string) {
+  const result = await request<{ removed: boolean }>("/remove", { id, password });
+  if (!result.removed) throw new PasskeyRequestError("Não foi possível confirmar a remoção da chave.");
+
+  // Only signal a server-confirmed revocation, never a local "forget this phone".
+  const provider = window.PublicKeyCredential as (typeof PublicKeyCredential & {
+    signalUnknownCredential?: (options: { rpId: string; credentialId: string }) => Promise<void>;
+  }) | undefined;
+  try {
+    await provider?.signalUnknownCredential?.({ rpId: window.location.hostname, credentialId: id });
+  } catch {
+    // The key is already revoked even if the device cannot update its suggestions.
+  }
+}
+
+export async function registerPasskey(name: string, password?: string) {
   const optionsJSON = await request<PublicKeyCredentialCreationOptionsJSON>("/register/options", { password });
   const response = await startRegistration({ optionsJSON });
   return request<Passkey>("/register/verify", { name, response });
@@ -52,11 +71,15 @@ export async function loginWithPasskey(credentialId: string) {
   }
 }
 
+export function isPasskeyDismissed(error: unknown) {
+  return error instanceof Error && (error.name === "NotAllowedError" || error.name === "AbortError");
+}
+
 export function passkeyMessage(error: unknown) {
   if (error instanceof PasskeyRequestError) return error.message;
   if (error instanceof Error) {
     if (error.name === "InvalidStateError") return "Este dispositivo já tem uma chave para esta conta.";
-    if (error.name === "NotAllowedError" || error.name === "AbortError") {
+    if (isPasskeyDismissed(error)) {
       return "A confirmação foi cancelada ou nenhuma chave está disponível. Você pode usar sua senha.";
     }
     if (error.name === "NotSupportedError" || error.name === "ConstraintError") {

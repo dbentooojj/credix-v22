@@ -8,7 +8,7 @@ import { Router, type Request, type Response } from "express";
 import { z } from "zod";
 import { env } from "../config/env";
 import { prisma } from "../lib/prisma";
-import { issueSession } from "../lib/session-cookie";
+import { hasRecentMobileLogin, issueSession } from "../lib/session-cookie";
 import { requireAuthApi } from "../middleware/auth";
 import { AppError } from "../middleware/error-handler";
 import { createLoginRateLimiter } from "../middleware/login-rate-limit";
@@ -22,6 +22,7 @@ const timeout = 120_000;
 const cookie = production ? "__Host-credix-passkey" : "credix-passkey";
 const cookieOptions = { httpOnly: true, secure: production || env.COOKIE_SECURE, sameSite: "strict" as const, path: "/" };
 const managementLimit = createLoginRateLimiter();
+const passkeyLoginLimit = createLoginRateLimiter();
 const keySummary = { id: true, name: true, createdAt: true, lastUsedAt: true };
 const encoded = z.string().min(1).max(65536).regex(/^[A-Za-z0-9_-]+$/);
 const credentialId = encoded.max(1400);
@@ -89,8 +90,16 @@ router.get("/", requireAuthApi, async (req, res) => {
   res.json(keys);
 });
 
-router.post("/register/options", requireAuthApi, managementLimit, async (req, res) => {
-  const user = await confirmPassword(req);
+router.post("/register/options", requireAuthApi, (req, res, next) => {
+  if (req.body?.password === undefined && !hasRecentMobileLogin(req)) {
+    return res.status(403).json({ code: "REAUTH_REQUIRED", message: "Confirme sua senha para continuar." });
+  }
+  next();
+}, managementLimit, async (req, res) => {
+  const user = req.body?.password !== undefined ? await confirmPassword(req) : await prisma.user.findUniqueOrThrow({
+    where: { id: req.session!.userId },
+    select: { id: true, passkeyHandle: true, email: true, name: true },
+  });
   const keys = await prisma.passkey.findMany({ where: { userId: user.id }, select: { id: true } });
   const options = await generateRegistrationOptions({
     rpID, rpName: "Credix", timeout, userName: user.email, userDisplayName: user.name,
@@ -98,6 +107,7 @@ router.post("/register/options", requireAuthApi, managementLimit, async (req, re
     authenticatorSelection: { residentKey: "required", userVerification: "required", authenticatorAttachment: "platform" },
   });
   await begin(res, options.challenge, req.session!.id);
+  managementLimit.trackChallenge(res, options.challenge);
   res.json(options);
 });
 
@@ -113,6 +123,7 @@ router.post("/register/verify", requireAuthApi, async (req, res) => {
     const key = await prisma.passkey.create({
       data: { id, userId: req.session!.userId, name, publicKey, counter }, select: keySummary,
     });
+    managementLimit.confirmChallenge(req, expected.expectedChallenge);
     res.status(201).json(key);
   } catch (error) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002") {
@@ -130,7 +141,7 @@ router.post("/remove", requireAuthApi, managementLimit, async (req, res) => {
   res.json({ removed: true });
 });
 
-router.post("/login/options", createLoginRateLimiter(), async (req, res) => {
+router.post("/login/options", passkeyLoginLimit, async (req, res) => {
   // Do not reveal whether a supplied ID exists. Validate ownership at verification.
   const id = credentialId.optional().parse(req.body?.credentialId);
   const options = await generateAuthenticationOptions({
@@ -138,6 +149,7 @@ router.post("/login/options", createLoginRateLimiter(), async (req, res) => {
     allowCredentials: id ? [{ id, transports: ["internal"] }] : undefined,
   });
   await begin(res, options.challenge, null, id);
+  passkeyLoginLimit.trackChallenge(res, options.challenge);
   res.json(options);
 });
 
@@ -165,6 +177,7 @@ router.post("/login/verify", async (req, res) => {
   });
   if (!updated.count) throw invalid;
   await issueSession(req, res, key.userId);
+  passkeyLoginLimit.confirmChallenge(req, expected.expectedChallenge);
   res.json({ authenticated: true });
 });
 

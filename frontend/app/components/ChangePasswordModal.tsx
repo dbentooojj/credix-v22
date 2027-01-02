@@ -4,7 +4,7 @@ import { sessionFetch } from "../../utils/sessionFetch";
 import { ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass } from "./ModalBase";
 import { useToast } from "./ToastProvider";
 
-export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
+export function ChangePasswordModal({ email, onClose }: { email: string; onClose: () => void }) {
   const toast = useToast();
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
@@ -14,7 +14,9 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
     if (busy) return;
     const fields = new FormData(event.currentTarget);
     const currentPassword = fields.get("currentPassword");
-    const newPassword = fields.get("newPassword");
+    const newPassword = String(fields.get("newPassword") ?? "");
+    if (Array.from(newPassword).length < 6) return setError("Use pelo menos 6 caracteres.");
+    if (!/[\p{P}\p{S}]/u.test(newPassword)) return setError("Inclua pelo menos 1 símbolo, como !, @ ou #.");
     if (fields.get("confirm") !== newPassword) return setError("As senhas não coincidem.");
     setError("");
     setBusy(true);
@@ -38,13 +40,14 @@ export function ChangePasswordModal({ onClose }: { onClose: () => void }) {
 
   return (
     <ModalBase open title="Alterar senha" icon={KeyRound} onClose={() => { if (!busy) onClose(); }}
-      subtitle="Use pelo menos 12 caracteres. As outras sessões serão encerradas.">
+      subtitle="Use 6 ou mais caracteres, incluindo pelo menos 1 símbolo (!, @ ou #). As outras sessões serão encerradas.">
       <form className="space-y-4" onSubmit={submit}>
+        <input hidden type="email" name="username" autoComplete="username" value={email} readOnly />
         <ModalField label="Senha atual">
           <input className={modalInputClass} type="password" name="currentPassword" autoComplete="current-password" required disabled={busy} />
         </ModalField>
         <ModalField label="Nova senha">
-          <input className={modalInputClass} type="password" name="newPassword" autoComplete="new-password" minLength={12} required disabled={busy} />
+          <input className={modalInputClass} type="password" name="newPassword" autoComplete="new-password" minLength={6} required disabled={busy} />
         </ModalField>
         <ModalField label="Confirme a nova senha">
           <input className={modalInputClass} type="password" name="confirm" autoComplete="new-password" required disabled={busy} />

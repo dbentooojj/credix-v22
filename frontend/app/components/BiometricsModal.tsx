@@ -6,11 +6,20 @@ import { platformAuthenticatorIsAvailable } from "@simplewebauthn/browser";
 import { ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass } from "./ModalBase";
 import { useToast } from "./ToastProvider";
 import type { User } from "./useSession";
-import { isPhone } from "../../utils/sessionFetch";
 import { dismissOffer, forgetAccount, rememberAccount, rememberedAccount } from "../../utils/rememberedAccount";
-import { listPasskeys, loginWithPasskey, passkeyMessage, registerPasskey, removePasskey, supportsPasskeys, type Passkey } from "../../utils/passkeys";
+import {
+  isPasskeyDismissed, listPasskeys, loginWithPasskey, passkeyMessage, PasskeyReauthRequired,
+  registerPasskey, removePasskey, supportsPasskeys, type Passkey,
+} from "../../utils/passkeys";
 
 const date = new Intl.DateTimeFormat("pt-BR", { dateStyle: "short" });
+
+function nextKeyName(keys: Passkey[]) {
+  const names = new Set(keys.map(key => key.name));
+  let name = "Meu celular";
+  for (let i = 2; names.has(name); i++) name = `Meu celular ${i}`;
+  return name;
+}
 
 export function BiometricsModal({ user, offer, onClose }: { user: User; offer: boolean; onClose: () => void }) {
   const toast = useToast();
@@ -19,7 +28,7 @@ export function BiometricsModal({ user, offer, onClose }: { user: User; offer: b
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [available, setAvailable] = useState<boolean | null>(null);
-  const [action, setAction] = useState<"add" | Passkey | null>(null);
+  const [action, setAction] = useState<"reauth" | Passkey | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -44,7 +53,7 @@ export function BiometricsModal({ user, offer, onClose }: { user: User; offer: b
     void load();
     async function checkDevice() {
       try {
-        const supported = isPhone() && supportsPasskeys() && await platformAuthenticatorIsAvailable();
+        const supported = supportsPasskeys() && await platformAuthenticatorIsAvailable();
         if (active) setAvailable(supported);
       } catch {
         if (active) setAvailable(false);
@@ -90,24 +99,40 @@ export function BiometricsModal({ user, offer, onClose }: { user: User; offer: b
     }
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!action || busy) return;
-    const data = new FormData(event.currentTarget);
-    const password = String(data.get("password"));
+  async function add(password?: string) {
+    if (busy) return;
     setError("");
     setBusy(true);
     try {
-      if (action === "add") {
-        const key = await registerPasskey(String(data.get("name")).trim() || "Minha chave", password);
-        setKeys(current => [key, ...current]);
-        activate(key);
+      const key = await registerPasskey(nextKeyName(keys), password);
+      setKeys(current => [key, ...current]);
+      setAction(null);
+      activate(key);
+    } catch (cause) {
+      if (cause instanceof PasskeyReauthRequired) {
+        setAction("reauth");
+      } else if (isPasskeyDismissed(cause)) {
+        setAction(null);
       } else {
-        await removePasskey(action.id, password);
-        if (action.id === savedId && forgetAccount()) setSavedId(undefined);
-        setKeys(current => current.filter(key => key.id !== action.id));
-        toast.success("Chave removida do Credix.");
+        setError(passkeyMessage(cause));
       }
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!action || busy) return;
+    const password = String(new FormData(event.currentTarget).get("password"));
+    if (action === "reauth") return add(password);
+    setError("");
+    setBusy(true);
+    try {
+      await removePasskey(action.id, password);
+      if (action.id === savedId && forgetAccount()) setSavedId(undefined);
+      setKeys(current => current.filter(key => key.id !== action.id));
+      toast.success("Chave removida do Credix.");
       setAction(null);
     } catch (cause) {
       setError(passkeyMessage(cause));
@@ -116,23 +141,19 @@ export function BiometricsModal({ user, offer, onClose }: { user: User; offer: b
     }
   }
 
-  const adding = action === "add";
+  const adding = action === "reauth";
   return (
     <>
       <ModalBase open={!action} onClose={() => { if (!busy) onClose(); }} icon={Fingerprint}
         title={offer ? "Ativar biometria?" : "Biometria"}>
-        <p className="text-slate-700">
-          {isPhone() ? "Entre com o desbloqueio do celular. Ao ativar, seu nome e e-mail serão lembrados neste navegador."
-            : "Gerencie suas chaves de acesso. Para ativar a biometria, abra o Credix no celular."}
-        </p>
-        {loading ? <p className="mt-5" role="status">Carregando chaves…</p> : failed ? (
-          <p className="mt-5 text-rose-700" role="alert">Não foi possível carregar as chaves. Tente novamente.</p>
+        {loading ? <p role="status">Carregando chaves…</p> : failed ? (
+          <p className="text-rose-700" role="alert">Não foi possível carregar as chaves. Tente novamente.</p>
         ) : (
           <>
             {keys.length > 0 && (
-              <ul className="mt-5 divide-y divide-slate-300 border-y border-slate-300">
+              <ul className="divide-y divide-slate-300 border-b border-slate-300">
                 {keys.map(key => (
-                  <li key={key.id} className="flex items-center gap-3 py-4">
+                  <li key={key.id} className="flex items-center gap-3 py-4 first:pt-0">
                     <KeyRound size={20} className="shrink-0 text-slate-700" aria-hidden="true" />
                     <div className="min-w-0 flex-1">
                       <p className="break-words font-semibold">{key.name}</p>
@@ -156,11 +177,11 @@ export function BiometricsModal({ user, offer, onClose }: { user: User; offer: b
                 ))}
               </ul>
             )}
-            {!isPhone() ? (keys.length === 0 && <p className="mt-4">Nenhuma chave cadastrada.</p>) : available === false ? (
-              <p className="mt-5 text-sm text-slate-700">O cadastro está indisponível aqui. Use um navegador compatível com o bloqueio de tela ativado.</p>
+            {available === false ? (
+              <p className="text-sm text-slate-700">Biometria indisponível neste navegador.</p>
             ) : (
-              <button type="button" onClick={() => { setError(""); setAction("add"); }} disabled={!available || busy}
-                className="mt-5 flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-60">
+              <button type="button" onClick={() => add()} disabled={!available || busy}
+                className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-blue-600 px-3 py-3 font-semibold text-white hover:bg-blue-700 disabled:opacity-60 first:mt-0 mt-5">
                 <Plus size={19} aria-hidden="true" /> {keys.length ? "Cadastrar nova chave" : "Ativar biometria"}
               </button>
             )}
@@ -170,15 +191,11 @@ export function BiometricsModal({ user, offer, onClose }: { user: User; offer: b
         {offer && <button type="button" className="mt-2 min-h-11 w-full font-semibold text-blue-700" disabled={busy} onClick={onClose}>Agora não</button>}
       </ModalBase>
       <ModalBase open={!!action} onClose={close} icon={adding ? Fingerprint : Trash2}
-        title={adding ? "Cadastrar chave" : "Remover chave?"}
-        subtitle={adding ? "Confirme sua senha do Credix e siga as instruções do dispositivo."
+        title={adding ? "Confirme sua senha" : "Remover chave?"}
+        subtitle={adding ? undefined
           : `A chave “${action?.name}” deixará de funcionar no Credix em todos os dispositivos sincronizados.`}>
         <form className="space-y-4" onSubmit={submit}>
-          {adding && (
-            <ModalField label="Nome da chave (opcional)">
-              <input className={modalInputClass} name="name" placeholder="Ex. Meu celular" maxLength={60} autoComplete="off" disabled={busy} />
-            </ModalField>
-          )}
+          <input hidden type="email" name="username" autoComplete="username" value={user.email} readOnly />
           <ModalField label="Senha atual do Credix">
             <input className={modalInputClass} type="password" name="password" required autoComplete="current-password" disabled={busy} />
           </ModalField>

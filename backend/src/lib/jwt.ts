@@ -38,10 +38,10 @@ export async function createSession(userId: number, instance?: string) {
   return { token, expiresAt };
 }
 
-export function sessionId(token: unknown, instance?: string): string | null {
+export function sessionId(token: unknown, instance?: string, maxAgeSeconds = MAX_SESSION_MS / 1000): string | null {
   if (typeof token !== "string") return null;
   try {
-    const payload = jwt.verify(token, env.JWT_SECRET, { algorithms: ["HS256"], maxAge: "8h" });
+    const payload = jwt.verify(token, env.JWT_SECRET, { algorithms: ["HS256"], maxAge: maxAgeSeconds });
     if (typeof payload === "string" || payload.instance !== instanceDigest(instance)) return null;
     return typeof payload.sid === "string" ? payload.sid : null;
   } catch {

@@ -114,6 +114,7 @@ test("passkeys require the correct origin, session, password and a fresh single-
   const login = "/passkeys/login/options";
   assert.equal((await post(login, "", {}, "https://example.invalid")).status, 403);
   assert.equal((await post(enroll)).status, 401);
+  assert.equal((await post(enroll, a.cookie)).status, 403);
   assert.equal((await post(enroll, a.cookie, { password: "wrong" })).status, 403);
   const options = await post(enroll, a.cookie, { password });
   assert.equal(options.status, 200);
@@ -187,8 +188,8 @@ test("mobile sign-in is bound to one instance and changing a password revokes ot
   assert.ok(addr && typeof addr === "object");
   const base = "http://127.0.0.1:" + addr.port + "/auth";
   const email = "phone@test.invalid";
-  const password = "original password";
-  const next = "replacement password";
+  const password = "original password!";
+  const next = "87352#";
   await prisma.user.create({ data: { name: "Phone", email, passwordHash: await bcrypt.hash(password, 4) } });
   const instance = { "X-Credix-Instance": "a".repeat(64) };
   const json = { "Content-Type": "application/json" };
@@ -203,12 +204,37 @@ test("mobile sign-in is bound to one instance and changing a password revokes ot
   assert.equal((await check(cookie, { "X-Credix-Instance": "b".repeat(64) })).status, 401);
   assert.equal((await check(cookie, instance)).status, 200);
   assert.equal((await check(desktop)).status, 200);
+  const enroll = (body: object = {}, origin = "http://localhost:3000") => fetch(base + "/passkeys/register/options", {
+    method: "POST", headers: { ...json, ...instance, cookie, origin }, body: JSON.stringify(body),
+  });
+  assert.equal((await enroll({}, "https://other.invalid")).status, 403);
+  const recent = await enroll();
+  assert.equal(recent.status, 200);
+  assert.equal((await recent.json()).authenticatorSelection.userVerification, "required");
+  const remove = await fetch(base + "/passkeys/remove", {
+    method: "POST", headers: { ...json, ...instance, cookie, origin: "http://localhost:3000" },
+    body: JSON.stringify({ id: "test-key" }),
+  });
+  assert.equal(remove.status, 400);
+  const later = Date.now() + 301_000;
+  const clock = t.mock.method(Date, "now", () => later);
+  try {
+    assert.equal((await check(cookie, instance)).status, 200);
+    const stale = await enroll();
+    assert.equal(stale.status, 403);
+    assert.equal((await stale.json()).code, "REAUTH_REQUIRED");
+    assert.equal((await enroll({ password })).status, 200);
+  } finally {
+    clock.mock.restore();
+  }
   const change = (currentPassword: string, newPassword: string) => fetch(base + "/password", {
     method: "PATCH", headers: { ...json, ...instance, cookie }, body: JSON.stringify({ currentPassword, newPassword }),
   });
   assert.equal((await change("wrong", next)).status, 403);
-  assert.equal((await change(password, "short")).status, 400);
-  assert.equal((await change(password, "á".repeat(37))).status, 400);
+  assert.equal((await change(password, "1234!")).status, 400);
+  assert.equal((await change(password, "123456")).status, 400);
+  assert.equal((await change(password, "abc é1")).status, 400);
+  assert.equal((await change(password, "á".repeat(36) + "!")).status, 400);
   assert.equal((await change(password, password)).status, 400);
   assert.equal((await check(desktop)).status, 200);
   assert.equal((await change(password, next)).status, 200);

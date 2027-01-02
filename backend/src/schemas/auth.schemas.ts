@@ -7,7 +7,9 @@ export const loginSchema = z.object({
 
 export const changePasswordSchema = z.object({
   currentPassword: z.string().min(1, "Informe a senha atual.").max(1024),
-  newPassword: z.string().min(12, "Use pelo menos 12 caracteres.")
+  newPassword: z.string()
+    .refine(value => Array.from(value).length >= 6, "Use pelo menos 6 caracteres.")
+    .refine(value => /[\p{P}\p{S}]/u.test(value), "Inclua pelo menos 1 símbolo, como !, @ ou #.")
     .refine(value => Buffer.byteLength(value, "utf8") <= 72, "A nova senha pode ter até 72 bytes."),
 });
 
