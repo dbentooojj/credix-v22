@@ -144,7 +144,7 @@ export function BiometricsModal({ user, offer, onClose }: { user: User; offer: b
     <>
       <ModalBase open={!action} onClose={() => { if (!busy) onClose(); }} icon={Fingerprint}
         title={offer ? "Ativar biometria?" : "Biometria"}
-        subtitle={offer ? "Use a digital, o rosto ou o bloqueio de tela deste celular para entrar sem digitar a senha do Credix." : undefined}>
+        subtitle={offer ? "Entre com a digital ou o rosto, sem digitar a senha." : undefined}>
         {loading ? <p role="status">Carregando chaves…</p> : failed ? (
           <p className="text-rose-700" role="alert">Não foi possível carregar as chaves. Tente novamente.</p>
         ) : (
