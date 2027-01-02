@@ -1,7 +1,9 @@
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { env } from "../config/env";
-import { createSession, idleDeadline, sessionId } from "../lib/jwt";
+import { idleDeadline, sessionId } from "../lib/jwt";
+import { cookieOptions, issueSession } from "../lib/session-cookie";
+import { passkeyRoutes } from "./passkeys.routes";
 import { prisma } from "../lib/prisma";
 import { requireAuthApi } from "../middleware/auth";
 import { createLoginRateLimiter } from "../middleware/login-rate-limit";
@@ -12,12 +14,7 @@ import {
 
 const router = Router();
 
-const cookieOptions = {
-  httpOnly: true,
-  sameSite: "lax" as const,
-  secure: env.COOKIE_SECURE,
-  path: "/",
-};
+router.use("/auth/passkeys", passkeyRoutes);
 
 router.post("/auth/login", createLoginRateLimiter(), async (req, res) => {
   const { email, password } = loginSchema.parse(req.body);
@@ -35,8 +32,7 @@ router.post("/auth/login", createLoginRateLimiter(), async (req, res) => {
     return res.status(401).json({ message: "E-mail ou senha invalidos" });
   }
 
-  const { token, expiresAt } = await createSession(user.id);
-  res.cookie(env.COOKIE_NAME, token, { ...cookieOptions, expires: expiresAt });
+  await issueSession(res, user.id);
 
   return res.json({
     message: "Login realizado com sucesso",

@@ -1,0 +1,53 @@
+import {
+  browserSupportsWebAuthn, startAuthentication, startRegistration,
+  type PublicKeyCredentialCreationOptionsJSON, type PublicKeyCredentialRequestOptionsJSON,
+} from "@simplewebauthn/browser";
+
+export type Passkey = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
+
+export function supportsPasskeys() {
+  return window.isSecureContext && browserSupportsWebAuthn();
+}
+
+class PasskeyRequestError extends Error {}
+
+async function request<T>(path: string, body?: object): Promise<T> {
+  const response = await fetch("/auth/passkeys" + path, {
+    method: body ? "POST" : "GET",
+    headers: body ? { "Content-Type": "application/json" } : {},
+    body: JSON.stringify(body),
+    cache: "no-store",
+  });
+  const payload = await response.json();
+  if (!response.ok) throw new PasskeyRequestError(payload.message || "Tente novamente.");
+  return payload;
+}
+
+export const listPasskeys = () => request<Passkey[]>("");
+export const removePasskey = (id: string, password: string) => request("/remove", { id, password });
+
+export async function registerPasskey(name: string, password: string) {
+  const optionsJSON = await request<PublicKeyCredentialCreationOptionsJSON>("/register/options", { password });
+  const response = await startRegistration({ optionsJSON });
+  return request<Passkey>("/register/verify", { name, response });
+}
+
+export async function loginWithPasskey() {
+  const optionsJSON = await request<PublicKeyCredentialRequestOptionsJSON>("/login/options", {});
+  const response = await startAuthentication({ optionsJSON });
+  await request("/login/verify", response);
+}
+
+export function passkeyMessage(error: unknown) {
+  if (error instanceof PasskeyRequestError) return error.message;
+  if (error instanceof Error) {
+    if (error.name === "InvalidStateError") return "Este dispositivo já tem uma chave para esta conta.";
+    if (error.name === "NotAllowedError" || error.name === "AbortError") {
+      return "A confirmação foi cancelada ou nenhuma chave está disponível. Você pode usar sua senha.";
+    }
+    if (error.name === "NotSupportedError" || error.name === "ConstraintError") {
+      return "Verifique se o bloqueio de tela está ativo e se o dispositivo aceita chaves de acesso.";
+    }
+  }
+  return "Não foi possível concluir a solicitação. Verifique sua conexão e tente novamente.";
+}

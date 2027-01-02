@@ -8,7 +8,7 @@ Aplicacao full-stack com autenticacao, PostgreSQL e deploy via Docker para VPS U
 - Frontend legado em producao: EJS reaproveitando os HTMLs originais, servidos pelo backend
 - Banco: PostgreSQL
 - Migrations: Prisma
-- Auth: email/senha com bcrypt + JWT em cookie httpOnly
+- Auth: e-mail e senha com bcrypt ou chave de acesso (WebAuthn), com a mesma sessão em cookie httpOnly
 - Validacao: Zod
 
 ## Funcionalidades MVP
@@ -326,6 +326,23 @@ docker compose exec -T db pg_dump -U $POSTGRES_USER $POSTGRES_DB > backup.sql
 ```bash
 cat backup.sql | docker compose exec -T db psql -U $POSTGRES_USER -d $POSTGRES_DB
 ```
+
+## Chaves de acesso
+
+Entre com a senha, abra **Menu → Segurança → Cadastrar chave de acesso** e
+confirme sua senha atual. O dispositivo solicita a verificação por rosto,
+digital ou bloqueio de tela. Na próxima entrada, escolha **Entrar com chave
+de acesso**. A senha continua disponível e o limite de inatividade é o mesmo.
+
+Para revogar o acesso, abra **Segurança**, toque na lixeira da chave e confirme
+a senha. A remoção vale para todas as cópias sincronizadas dessa chave. O
+gerenciador do aparelho ainda pode mostrar uma cópia que já perdeu o acesso.
+
+O backend valida a origem exata `https://www.credix.app.br` em produção e
+`http://localhost:3000` em desenvolvimento. As chaves de um ambiente não
+funcionam no outro. Ao mudar o domínio, revise `passkeys.routes.ts` e o Caddy
+e planeje o recadastro das chaves. O cadastro precisa de um dispositivo
+compatível com bloqueio de tela ativo.
 
 ## Rotas principais
 - Login: `/login`

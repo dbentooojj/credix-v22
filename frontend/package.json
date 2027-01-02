@@ -8,6 +8,7 @@
     "start": "next start -p 3000"
   },
   "dependencies": {
+    "@simplewebauthn/browser": "^13.3.0",
     "chart.js": "^4.5.1",
     "lucide-react": "^0.577.0",
     "next": "^14.2.0",

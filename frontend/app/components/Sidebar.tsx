@@ -7,6 +7,7 @@ import {
   Briefcase,
   CreditCard,
   ScrollText,
+  ShieldCheck,
   Users,
 } from "lucide-react";
 
@@ -82,7 +83,15 @@ export function Sidebar({
               </Link>
             </div>
           </section>
-
+          <section>
+            <h3 className="mb-2.5 px-3 text-[0.6rem] font-extrabold uppercase tracking-[0.14em] text-slate-400">
+              Minha conta
+            </h3>
+            <Link className={linkClass("/app/conta")} href="/app/conta" onClick={onClose}>
+              <ShieldCheck aria-hidden="true" className={`h-[18px] w-[18px] shrink-0 ${iconClass("/app/conta")}`} />
+              Segurança
+            </Link>
+          </section>
         </div>
       </aside>
     </>

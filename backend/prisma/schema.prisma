@@ -93,6 +93,33 @@ model User {
   financeTransactions FinanceTransaction[]
   financialAccounts FinancialAccount[]
   sessions AuthSession[]
+  passkeyHandle String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
+  passkeys Passkey[]
+}
+
+model Passkey {
+  id         String    @id
+  userId     Int
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name       String
+  publicKey  Bytes
+  counter    BigInt
+  createdAt  DateTime  @default(now())
+  lastUsedAt DateTime?
+
+  @@index([userId])
+}
+
+model PasskeyChallenge {
+  id        String       @id @default(uuid())
+  challenge String
+  expiresAt DateTime
+  // Sign-in is anonymous. Registration is bound to a password-confirmed session.
+  sessionId String?
+  session   AuthSession? @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([expiresAt])
+  @@index([sessionId])
 }
 
 model AuthSession {
@@ -101,6 +128,7 @@ model AuthSession {
   user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
   idleExpiresAt DateTime
   expiresAt     DateTime
+  challenges    PasskeyChallenge[]
 
   @@index([userId])
   @@index([idleExpiresAt])

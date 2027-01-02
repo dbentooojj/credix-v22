@@ -1,16 +1,20 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { Eye, EyeOff, Lock, Mail } from "lucide-react";
+import { Eye, EyeOff, Fingerprint, Lock, Mail } from "lucide-react";
+import { loginWithPasskey, passkeyMessage, supportsPasskeys } from "../../utils/passkeys";
 
 export default function LoginPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [canUsePasskeys, setCanUsePasskeys] = useState(false);
+  const [usingPasskey, setUsingPasskey] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
+    setCanUsePasskeys(supportsPasskeys());
     // Clean up data left by older versions. Authentication now uses the server only.
     try {
       for (const key of ["currentUser", "isLoggedIn", "rememberMe", "credix:last-activity-at"]) {
@@ -21,8 +25,22 @@ export default function LoginPage() {
     }
   }, []);
 
+  async function handlePasskey() {
+    setErrorMsg("");
+    setUsingPasskey(true);
+    try {
+      await loginWithPasskey();
+      window.location.replace("/app/carteira");
+    } catch (error) {
+      setErrorMsg(passkeyMessage(error));
+    } finally {
+      setUsingPasskey(false);
+    }
+  }
+
   async function handleLogin(e: React.FormEvent) {
     e.preventDefault();
+    if (usingPasskey || loading) return;
     setLoading(true);
     setErrorMsg("");
 
@@ -73,7 +91,6 @@ export default function LoginPage() {
                 onChange={(e) => setEmail(e.target.value)}
                 required
                 autoComplete="email"
-                autoFocus
                 className="min-h-12 w-full rounded-xl border border-slate-400 bg-white py-3 pl-10 pr-4 text-base text-slate-900 outline-none transition placeholder:text-slate-700 focus:border-[#4F7EF7]/60"
                 placeholder="seu@email.com"
               />
@@ -118,7 +135,7 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || usingPasskey}
             className="flex min-h-12 w-full items-center justify-center rounded-xl bg-[#4F7EF7] px-4 py-3 text-base font-bold text-white transition hover:bg-[#3B6EF0] focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-[#4F7EF7]/20 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-65"
           >
             {loading ? (
@@ -134,7 +151,20 @@ export default function LoginPage() {
             )}
           </button>
         </form>
-
+        {canUsePasskeys && (
+          <div className="mt-5 border-t border-slate-400 pt-5 text-center">
+            <button
+              type="button"
+              onClick={handlePasskey}
+              disabled={loading || usingPasskey}
+              className="flex min-h-12 w-full items-center justify-center gap-2 rounded-xl border border-blue-700 bg-white px-3 py-3 font-semibold text-blue-700 hover:bg-blue-50 disabled:opacity-60"
+            >
+              <Fingerprint aria-hidden="true" size={22} />
+              {usingPasskey ? "Aguardando confirmação…" : "Entrar com chave de acesso"}
+            </button>
+            <p className="mt-2 text-sm text-slate-700">Use o rosto, a digital ou o PIN do dispositivo.</p>
+          </div>
+        )}
       </section>
     </main>
   );
