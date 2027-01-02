@@ -4,6 +4,14 @@ import test from "node:test";
 process.env.DATABASE_URL ??= "postgresql://postgres:postgres@localhost:5432/credix?schema=public";
 process.env.JWT_SECRET ??= "chave-de-teste-com-pelo-menos-dezesseis-caracteres";
 
+test("exclusão opcional do relatório diário preserva os demais destinatários", async () => {
+  const { dailyEmailRecipients } = await import("./email-reminder.service");
+  const addresses = ["titular@example.org", "outro@example.org"];
+  assert.deepEqual(dailyEmailRecipients(addresses), addresses);
+  assert.deepEqual(dailyEmailRecipients(addresses, " Titular@example.org "), ["outro@example.org"]);
+  assert.deepEqual(dailyEmailRecipients(["titular@example.org"], addresses[0]), []);
+});
+
 test("gera relatorio agrupado com telefone clicavel no WhatsApp", async () => {
   const { buildDueReceivablesEmailHtml, buildDueReceivablesEmailText } = await import("./email-reminder.service");
   const groups = [

@@ -84,6 +84,8 @@ const envSchema = z.object({
     .string()
     .optional()
     .transform((value) => normalizeOptional(value)),
+  GOOGLE_CALENDAR_ENABLED: z.string().optional().transform(parseBooleanFlag),
+  EMAIL_NOTIFY_EXCLUDE: z.string().optional().transform(normalizeOptional),
   EMAIL_NOTIFY_ENABLED: z
     .string()
     .optional()

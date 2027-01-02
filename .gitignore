@@ -13,6 +13,12 @@ coverage
 *.dump
 *.dump.age
 *.key
+client_secret*.json
+credentials.json
+token*.json
+calendar*.env
+google-calendar*.env
+.credix/
 ops/backup/smtp.json
 ops/backup/recipient.txt
 certbot/conf/*

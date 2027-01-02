@@ -6,6 +6,7 @@ import morgan from "morgan";
 import path from "path";
 import { env } from "./config/env";
 import { startDueTodayEmailJob } from "./jobs/due-today-email.job";
+import { startReceivablesCalendarJob } from "./jobs/receivables-calendar.job";
 import { startWeeklyBackupEmailJob } from "./jobs/weekly-backup-email.job";
 import { errorHandler } from "./middleware/error-handler";
 import { authRoutes } from "./routes/auth.routes";
@@ -55,6 +56,7 @@ app.use(errorHandler);
 
 startDueTodayEmailJob();
 startWeeklyBackupEmailJob();
+startReceivablesCalendarJob();
 
 app.listen(env.PORT, () => {
   console.log(`Servidor iniciado na porta ${env.PORT}`);

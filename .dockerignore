@@ -15,6 +15,14 @@
 **/*.dump
 **/*.dump.age
 **/*.key
+**/client_secret*.json
+**/credentials.json
+**/token*.json
+**/calendar*.env
+**/google-calendar*.env
+**/.credix
+**/.env
+**/.env.*
 **/smtp.json
 **/recipient.txt
 

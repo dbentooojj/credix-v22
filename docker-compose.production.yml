@@ -54,11 +54,16 @@ services:
       SMTP_FROM: ${SMTP_FROM:-}
       EMAIL_NOTIFY_ENABLED: ${EMAIL_NOTIFY_ENABLED:-false}
       EMAIL_NOTIFY_TO: ${EMAIL_NOTIFY_TO:-}
+      EMAIL_NOTIFY_EXCLUDE: ${EMAIL_NOTIFY_EXCLUDE:-}
       EMAIL_NOTIFY_TZ: ${EMAIL_NOTIFY_TZ:-America/Sao_Paulo}
       EMAIL_NOTIFY_TIME: ${EMAIL_NOTIFY_TIME:-08:00}
       EMAIL_NOTIFY_DAYS_AHEAD: ${EMAIL_NOTIFY_DAYS_AHEAD:-0}
       EMAIL_NOTIFY_RUN_ON_START: ${EMAIL_NOTIFY_RUN_ON_START:-false}
+      APP_BASE_URL: ${APP_BASE_URL:-}
+      GOOGLE_CALENDAR_CONFIG_FILE: /run/credix-calendar/calendar.env
       DATABASE_URL: postgresql://${POSTGRES_USER}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB}?schema=public
+    volumes:
+      - /etc/credix-calendar:/run/credix-calendar:ro
     healthcheck:
       test: ["CMD-SHELL", "wget -qO- http://localhost:${PORT:-4000}/health || exit 1"]
       interval: 20s

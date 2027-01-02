@@ -89,6 +89,11 @@ function parseRecipients(raw?: string): string[] {
   return [...seen];
 }
 
+export function dailyEmailRecipients(recipients: string[], excluded?: string): string[] {
+  if (!excluded) return recipients;
+  return recipients.filter(address => address.trim().toLowerCase() !== excluded.trim().toLowerCase());
+}
+
 function escapeHtml(value: string): string {
   return value
     .replaceAll("&", "&amp;")
@@ -390,9 +395,11 @@ export async function sendDueTodayInstallmentsEmail(
     const ownerItems = dueItemsByOwner.get(currentOwnerId) ?? [];
     const groups = groupByClient(ownerItems);
     const totalAmount = ownerItems.reduce((sum, item) => sum + item.amount, 0);
-    const recipients = configuredRecipients.length > 0
+    const addresses = configuredRecipients.length > 0
       ? configuredRecipients
       : parseRecipients(ownerEmails.get(currentOwnerId));
+    const recipients = dailyEmailRecipients(addresses, options.force ? undefined : env.EMAIL_NOTIFY_EXCLUDE);
+    if (addresses.length > 0 && recipients.length === 0) continue;
 
     if (recipients.length === 0) {
       const message = `Usuario ${currentOwnerId} sem destinatario valido`;

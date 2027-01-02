@@ -18,6 +18,7 @@
     "notify:due-today:once": "tsx src/scripts/run-due-today-email.ts",
     "notify:due-today:preview": "tsx src/scripts/preview-due-today-email.ts",
     "notify:weekly-backup:once": "tsx src/scripts/run-weekly-backup-email.ts",
+    "calendar:authorize": "tsx src/scripts/authorize-calendar.ts",
     "cash:backfill:loan-disbursements": "tsx src/scripts/backfill-loan-disbursements.ts",
     "db:seed": "tsx prisma/seed.ts",
     "db:seed:production": "tsx prisma/seed-production.ts",
