@@ -31,6 +31,8 @@ const legacyStaticRoutes = [
   "/apple-touch-icon.png",
   "/android-chrome-192x192.png",
   "/android-chrome-512x512.png",
+  "/android-maskable-192x192.png",
+  "/android-maskable-512x512.png",
   "/site.webmanifest",
   "/health",
 ];
