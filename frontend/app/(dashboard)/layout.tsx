@@ -1,6 +1,7 @@
 "use client";
 
 import { ReactNode, useState } from "react";
+import { BrandWordmark } from "../components/BrandWordmark";
 import { CashAdjustmentModalProvider } from "../components/CashAdjustmentModalProvider";
 import { useSession } from "../components/useSession";
 import { Header } from "../components/Header";
@@ -24,8 +25,11 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   return (
     <>
       {locked && (
-        <main className="grid min-h-screen place-content-center gap-4 text-center" role="status">
-          {failed ? "Não foi possível verificar a sessão." : "Verificando sessão…"}
+        <main className="reading-theme grid min-h-screen place-content-center justify-items-center gap-2 px-5 text-center" role="status">
+          {!failed && <BrandWordmark size="session" />}
+          <p className="text-slate-700">
+            {failed ? "Não foi possível verificar a sessão." : "Verificando sessão…"}
+          </p>
           {failed && <button onClick={() => window.location.reload()}>Tentar novamente</button>}
         </main>
       )}
