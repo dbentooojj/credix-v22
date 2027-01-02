@@ -1,3 +1,4 @@
+import { sessionFetch } from "./sessionFetch";
 type ApiPayload = {
   message?: string;
   [key: string]: unknown;
@@ -38,7 +39,7 @@ export async function readJsonOrThrow<T>(response: Response, fallback: string) {
 }
 
 export async function fetchDataArray<T>(url: string, fallback: string): Promise<T[]> {
-  const response = await fetch(url, { cache: "no-store" });
+  const response = await sessionFetch(url, { cache: "no-store" });
   const payload = await readJsonOrThrow<{ data?: unknown }>(response, fallback);
   if (!Array.isArray(payload?.data)) throw new Error(fallback);
   return payload.data as T[];

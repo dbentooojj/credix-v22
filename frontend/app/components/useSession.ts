@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
+import { resumeInstance, sessionFetch, suspendInstance } from "../../utils/sessionFetch";
 
-type User = { sub: string; name: string };
+export type User = { sub: string; name: string; email: string };
 type Session = { user: User; idleExpiresAt: string; expiresAt: string; now: string };
 
 export function useSession() {
@@ -32,7 +33,7 @@ export function useSession() {
         setFailed(false);
       }
       try {
-        const response = await fetch(activity ? "/auth/activity" : "/auth/me", {
+        const response = await sessionFetch(activity ? "/auth/activity" : "/auth/me", {
           cache: "no-store",
           signal: AbortSignal.timeout?.(10_000),
           ...(activity && {
@@ -84,6 +85,7 @@ export function useSession() {
     }
 
     function suspend() {
+      suspendInstance();
       ++request;
       deadline = 0;
       window.clearTimeout(expiryTimer);
@@ -94,6 +96,7 @@ export function useSession() {
 
     function visibility() {
       if (document.hidden) suspend();
+      else if (!resumeInstance()) leave();
       else void check();
     }
 

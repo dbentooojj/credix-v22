@@ -1,5 +1,6 @@
 "use client";
 
+import { sessionFetch } from "../../utils/sessionFetch";
 import {
   createContext,
   useContext,
@@ -81,7 +82,7 @@ export function CashAdjustmentModalProvider({ children }: { children: ReactNode 
     setCashError(null);
 
     try {
-      const response = await fetch("/api/dashboard/cash-adjustments", {
+      const response = await sessionFetch("/api/dashboard/cash-adjustments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",

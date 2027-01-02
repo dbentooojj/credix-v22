@@ -1,5 +1,6 @@
 "use client";
 
+import { sessionFetch } from "../../../../utils/sessionFetch";
 import { useState, useEffect, useMemo, useCallback } from "react";
 import {
   CheckCircle2,
@@ -269,7 +270,7 @@ export function ParcelasClient() {
     }
     setActionLoading(true);
     try {
-      const response = await fetch("/api/payments/bulk", {
+      const response = await sessionFetch("/api/payments/bulk", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -327,7 +328,7 @@ export function ParcelasClient() {
     }
     setActionLoading(true);
     try {
-      const response = await fetch("/api/payments", {
+      const response = await sessionFetch("/api/payments", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -360,7 +361,7 @@ export function ParcelasClient() {
     if (!selectedInst) return;
     setActionLoading(true);
     try {
-      const response = await fetch(`/api/payments/installments/${selectedInst.id}/revert`, { method: "POST" });
+      const response = await sessionFetch(`/api/payments/installments/${selectedInst.id}/revert`, { method: "POST" });
       await readJsonOrThrow(response, "Não foi possível estornar o pagamento.");
       setShowRevertModal(false);
       setSelectedInst(null);
@@ -376,7 +377,7 @@ export function ParcelasClient() {
     if (!selectedInst) return;
     setActionLoading(true);
     try {
-      const response = await fetch(`/api/payments/installments/${selectedInst.id}`, { method: "DELETE" });
+      const response = await sessionFetch(`/api/payments/installments/${selectedInst.id}`, { method: "DELETE" });
       await readJsonOrThrow(response, "Não foi possível excluir a parcela.");
       setShowDeleteModal(false);
       setSelectedInst(null);

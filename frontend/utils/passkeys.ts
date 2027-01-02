@@ -2,6 +2,8 @@ import {
   browserSupportsWebAuthn, startAuthentication, startRegistration,
   type PublicKeyCredentialCreationOptionsJSON, type PublicKeyCredentialRequestOptionsJSON,
 } from "@simplewebauthn/browser";
+import { sessionFetch } from "./sessionFetch";
+import { forgetAccount, rememberedAccount } from "./rememberedAccount";
 
 export type Passkey = { id: string; name: string; createdAt: string; lastUsedAt: string | null };
 
@@ -9,17 +11,21 @@ export function supportsPasskeys() {
   return window.isSecureContext && browserSupportsWebAuthn();
 }
 
-class PasskeyRequestError extends Error {}
+class PasskeyRequestError extends Error {
+  constructor(message: string, readonly status?: number) {
+    super(message);
+  }
+}
 
 async function request<T>(path: string, body?: object): Promise<T> {
-  const response = await fetch("/auth/passkeys" + path, {
+  const response = await sessionFetch("/auth/passkeys" + path, {
     method: body ? "POST" : "GET",
     headers: body ? { "Content-Type": "application/json" } : {},
     body: JSON.stringify(body),
     cache: "no-store",
   });
   const payload = await response.json();
-  if (!response.ok) throw new PasskeyRequestError(payload.message || "Tente novamente.");
+  if (!response.ok) throw new PasskeyRequestError(payload.message || "Tente novamente.", response.status);
   return payload;
 }
 
@@ -32,10 +38,18 @@ export async function registerPasskey(name: string, password: string) {
   return request<Passkey>("/register/verify", { name, response });
 }
 
-export async function loginWithPasskey() {
-  const optionsJSON = await request<PublicKeyCredentialRequestOptionsJSON>("/login/options", {});
+export async function loginWithPasskey(credentialId: string) {
+  const optionsJSON = await request<PublicKeyCredentialRequestOptionsJSON>("/login/options", { credentialId });
   const response = await startAuthentication({ optionsJSON });
-  await request("/login/verify", response);
+  if (response.id !== credentialId) throw new PasskeyRequestError("Escolha a chave desta conta.");
+  try {
+    await request("/login/verify", response);
+  } catch (error) {
+    if (error instanceof PasskeyRequestError && error.status === 401 && rememberedAccount()?.credentialId === credentialId) {
+      forgetAccount();
+    }
+    throw error;
+  }
 }
 
 export function passkeyMessage(error: unknown) {

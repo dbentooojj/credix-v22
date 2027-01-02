@@ -1,3 +1,4 @@
+import { sessionFetch } from "../../../../utils/sessionFetch";
 import { useEffect, useState } from "react";
 import { InstallmentProgress, type LoanHistoryRow } from "../../../components/InstallmentProgress";
 import { readJsonOrThrow } from "../../../../utils/apiClient";
@@ -14,7 +15,7 @@ export function useLoanFinancialDetails(loanId: string | null) {
     const controller = new AbortController();
     async function load(id: string) {
       try {
-        const response = await fetch(`/api/tables/loans/${encodeURIComponent(id)}/financial-summary`, {
+        const response = await sessionFetch(`/api/tables/loans/${encodeURIComponent(id)}/financial-summary`, {
           cache: "no-store", signal: controller.signal,
         });
         const { data } = await readJsonOrThrow<{ data: LoanHistoryRow }>(response, "Não foi possível carregar o empréstimo.");

@@ -35,25 +35,25 @@ export default function AppLayout({ children }: { children: ReactNode }) {
       )}
       {user && (
         <div hidden={locked} className="dashboard-theme reading-theme min-h-screen">
-          <Header userName={user.name} isOpen={isSidebarOpen} onMenuClick={handleMenuClick} />
+          <ToastProvider>
+            <Header user={user} isOpen={isSidebarOpen} onMenuClick={handleMenuClick} />
 
-          <div className="relative flex pt-16 sm:pt-20">
-            <Sidebar
-              isCollapsed={isSidebarCollapsed}
-              isOpen={isSidebarOpen}
-              onClose={() => setIsSidebarOpen(false)}
-            />
+            <div className="relative flex pt-16 sm:pt-20">
+              <Sidebar
+                isCollapsed={isSidebarCollapsed}
+                isOpen={isSidebarOpen}
+                onClose={() => setIsSidebarOpen(false)}
+              />
 
-            <main
-              className={`mobile-main min-w-0 flex-1 w-full p-3 pb-24 transition-all duration-300 ease-out sm:p-5 lg:p-6 lg:pb-8 xl:p-8 ${
-                isSidebarCollapsed ? "lg:ml-0" : "lg:ml-[272px]"
-              }`}
-            >
-              <ToastProvider>
+              <main
+                className={`mobile-main min-w-0 flex-1 w-full p-3 pb-24 transition-all duration-300 ease-out sm:p-5 lg:p-6 lg:pb-8 xl:p-8 ${
+                  isSidebarCollapsed ? "lg:ml-0" : "lg:ml-[272px]"
+                }`}
+              >
                 <CashAdjustmentModalProvider>{children}</CashAdjustmentModalProvider>
-              </ToastProvider>
-            </main>
-          </div>
+              </main>
+            </div>
+          </ToastProvider>
         </div>
       )}
     </>

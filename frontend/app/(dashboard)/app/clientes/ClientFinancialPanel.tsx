@@ -1,5 +1,6 @@
 "use client";
 
+import { sessionFetch } from "../../../../utils/sessionFetch";
 import { useEffect, useRef, useState } from "react";
 import { InstallmentProgress, type LoanHistoryRow } from "../../../components/InstallmentProgress";
 import { StatusText } from "../../../components/StatusText";
@@ -27,7 +28,7 @@ function ReturnPercent({ value }: { value: number }) {
 }
 
 async function read<T>(url: string, signal: AbortSignal): Promise<T> {
-  const response = await fetch(url, { signal, cache: "no-store" });
+  const response = await sessionFetch(url, { signal, cache: "no-store" });
   const body = await response.json();
   if (!response.ok) throw new Error(body.message || "Não foi possível carregar os dados financeiros.");
   return body;

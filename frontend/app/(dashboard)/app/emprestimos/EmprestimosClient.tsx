@@ -1,5 +1,6 @@
 "use client";
 
+import { sessionFetch } from "../../../../utils/sessionFetch";
 import { Fragment, useState, useEffect, useMemo, useCallback, type MouseEvent, type ReactNode } from "react";
 import {
   Ban,
@@ -897,7 +898,7 @@ export function EmprestimosClient() {
     if (!selectedLoan || saving) return;
     setSaving(true);
     try {
-      const response = await fetch(`/api/loans/${selectedLoan.id}/write-off`, {
+      const response = await sessionFetch(`/api/loans/${selectedLoan.id}/write-off`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ date: writeOffDate, reason: writeOffReason.trim() }),
@@ -924,7 +925,7 @@ export function EmprestimosClient() {
     if (!selectedLoan || saving) return;
     setSaving(true);
     try {
-      const response = await fetch(`/api/loans/${selectedLoan.id}/reactivate`, { method: "POST" });
+      const response = await sessionFetch(`/api/loans/${selectedLoan.id}/reactivate`, { method: "POST" });
       await readJsonOrThrow(response, "Não foi possível reativar o empréstimo.");
       setShowReactivateModal(false);
       closeViewModal();
@@ -954,7 +955,7 @@ export function EmprestimosClient() {
   }
 
   async function createSimulation() {
-    const simulationResponse = await fetch("/api/loan-simulations", {
+    const simulationResponse = await sessionFetch("/api/loan-simulations", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(buildLoanSimulationPayload()),
@@ -978,7 +979,7 @@ export function EmprestimosClient() {
 
     setSimulationActionLoadingId(simulationId);
     try {
-      const sendResponse = await fetch(`/api/loan-simulations/${simulationId}/send`, { method: "POST" });
+      const sendResponse = await sessionFetch(`/api/loan-simulations/${simulationId}/send`, { method: "POST" });
       const sendPayload = await readJsonOrThrow<{ data?: { whatsappUrl?: string } }>(
         sendResponse,
         "Não foi possível reenviar a simulação pelo WhatsApp.",
@@ -1009,7 +1010,7 @@ export function EmprestimosClient() {
 
     setSimulationActionLoadingId(simulationId);
     try {
-      const response = await fetch(
+      const response = await sessionFetch(
         `/api/loan-simulations/${simulationId}/${type === "approve" ? "approve" : "cancel"}`,
         { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ financialAccountId }) },
       );
@@ -1065,7 +1066,7 @@ export function EmprestimosClient() {
     setSaving(true);
     try {
       const simulation = await createSimulation();
-      const approveResponse = await fetch(`/api/loan-simulations/${simulation.id}/approve`, {
+      const approveResponse = await sessionFetch(`/api/loan-simulations/${simulation.id}/approve`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ notifyWhatsApp: true, financialAccountId }),
@@ -1108,7 +1109,7 @@ export function EmprestimosClient() {
     if (!canSubmitLoan || !selectedLoanId) return;
     setSaving(true);
     try {
-      const response = await fetch(`/api/loans/${selectedLoanId}`, {
+      const response = await sessionFetch(`/api/loans/${selectedLoanId}`, {
         method: "PATCH",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(buildLoanUpdatePayload()),
@@ -1153,7 +1154,7 @@ export function EmprestimosClient() {
     if (!simulation?.id) return;
 
     try {
-      const sendResponse = await fetch(`/api/loan-simulations/${simulation.id}/send`, { method: "POST" });
+      const sendResponse = await sessionFetch(`/api/loan-simulations/${simulation.id}/send`, { method: "POST" });
       const sendPayload = await readJsonOrThrow<{ data?: { whatsappUrl?: string } }>(
         sendResponse,
         "Não foi possível gerar o link do WhatsApp.",
@@ -1186,7 +1187,7 @@ export function EmprestimosClient() {
 
     setSaving(true);
     try {
-      const putResponse = await fetch(`/api/records/loans/${deletingLoan.id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fundsReturned }) });
+      const putResponse = await sessionFetch(`/api/records/loans/${deletingLoan.id}`, { method: "DELETE", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ fundsReturned }) });
 
       await readJsonOrThrow(putResponse, "Não foi possível excluir o empréstimo.");
       setShowDeleteModal(false);

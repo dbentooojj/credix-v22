@@ -113,6 +113,8 @@ model Passkey {
 model PasskeyChallenge {
   id        String       @id @default(uuid())
   challenge String
+  // A remembered device requests exactly one credential for this challenge.
+  credentialId String?
   expiresAt DateTime
   // Sign-in is anonymous. Registration is bound to a password-confirmed session.
   sessionId String?

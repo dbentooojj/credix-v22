@@ -1,5 +1,6 @@
 "use client";
 
+import { sessionFetch } from "../../utils/sessionFetch";
 import { useEffect, useState } from "react";
 
 import { ModalField, modalInputClass } from "./ModalBase";
@@ -30,7 +31,7 @@ export function useFinancialAccounts() {
   const refresh = async () => {
     setLoading(true);
     try {
-      const response = await fetch("/api/financial-accounts", { credentials: "include" });
+      const response = await sessionFetch("/api/financial-accounts", { credentials: "include" });
       if (!response.ok) throw new Error("Falha ao carregar contas.");
       const body = await response.json() as { data: FinancialAccount[] };
       setAccounts(body.data);

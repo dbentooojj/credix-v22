@@ -1,5 +1,6 @@
 "use client";
 
+import { sessionFetch } from "../../../../utils/sessionFetch";
 import { Fragment, useState, useEffect, useMemo, useCallback, type MouseEvent } from "react";
 import { ClientFinancialPanel, useClientFinancials, type LoanStatusSort } from "./ClientFinancialPanel";
 import { ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass } from "../../../components/ModalBase";
@@ -223,7 +224,7 @@ export function ClientesClient() {
     try {
       setLoading(true);
       setLoadError(null);
-      const response = await fetch("/api/tables/debtors/overview", { cache: "no-store" });
+      const response = await sessionFetch("/api/tables/debtors/overview", { cache: "no-store" });
       const body = await readJsonOrThrow<{ data?: ClientOverview[] }>(response, "Falha ao carregar dados dos clientes.");
       if (!Array.isArray(body?.data)) throw new Error("Resposta inválida ao carregar clientes.");
       setDebtors(body.data);
@@ -262,7 +263,7 @@ export function ClientesClient() {
     if (!formName.trim()) return;
     setSaving(true);
     try {
-      const response = await fetch(
+      const response = await sessionFetch(
         editingDebtor ? `/api/records/debtors/${editingDebtor.id}` : "/api/records/debtors",
         {
           method: editingDebtor ? "PATCH" : "POST",
@@ -287,7 +288,7 @@ export function ClientesClient() {
     const debtorName = deletingDebtor.name || `#${deletingDebtor.id}`;
     setSaving(true);
     try {
-      const response = await fetch(`/api/records/debtors/${deletingDebtor.id}`, { method: "DELETE" });
+      const response = await sessionFetch(`/api/records/debtors/${deletingDebtor.id}`, { method: "DELETE" });
       if (response.status === 409) {
         throw new Error("Este cliente não pode ser excluído porque possui histórico.");
       }

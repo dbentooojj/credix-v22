@@ -1,13 +1,15 @@
 import bcrypt from "bcryptjs";
 import { Router } from "express";
 import { env } from "../config/env";
-import { idleDeadline, sessionId } from "../lib/jwt";
-import { cookieOptions, issueSession } from "../lib/session-cookie";
+import { idleDeadline } from "../lib/jwt";
+import { cookieOptions, issueSession, requestSessionId } from "../lib/session-cookie";
 import { passkeyRoutes } from "./passkeys.routes";
 import { prisma } from "../lib/prisma";
 import { requireAuthApi } from "../middleware/auth";
 import { createLoginRateLimiter } from "../middleware/login-rate-limit";
+import { AppError } from "../middleware/error-handler";
 import {
+  changePasswordSchema,
   loginSchema,
   updateProfileSchema,
 } from "../schemas/auth.schemas";
@@ -32,7 +34,7 @@ router.post("/auth/login", createLoginRateLimiter(), async (req, res) => {
     return res.status(401).json({ message: "E-mail ou senha invalidos" });
   }
 
-  await issueSession(res, user.id);
+  await issueSession(req, res, user.id);
 
   return res.json({
     message: "Login realizado com sucesso",
@@ -46,7 +48,7 @@ router.post("/auth/login", createLoginRateLimiter(), async (req, res) => {
 });
 
 router.post("/auth/logout", async (req, res) => {
-  const id = sessionId(req.cookies?.[env.COOKIE_NAME]);
+  const id = requestSessionId(req);
   if (id) await prisma.authSession.deleteMany({ where: { id } });
   res.clearCookie(env.COOKIE_NAME, cookieOptions);
   return res.json({ message: "Logout realizado" });
@@ -69,6 +71,27 @@ router.post("/auth/activity", requireAuthApi, async (req, res) => {
   });
   if (!result.count) return res.sendStatus(401);
   return res.json({ user: req.user, idleExpiresAt, expiresAt, now });
+});
+
+router.patch("/auth/password", requireAuthApi, createLoginRateLimiter(), async (req, res) => {
+  if (!req.is("application/json")) throw new AppError("Formato inválido.", 415);
+  const parsed = changePasswordSchema.safeParse(req.body);
+  if (!parsed.success) throw new AppError(parsed.error.issues[0].message);
+  const { currentPassword, newPassword } = parsed.data;
+  const { userId, id } = req.session!;
+  const user = await prisma.user.findUniqueOrThrow({ where: { id: userId }, select: { passwordHash: true } });
+  if (!await bcrypt.compare(currentPassword, user.passwordHash)) throw new AppError("Senha atual incorreta.", 403);
+  if (newPassword === currentPassword) throw new AppError("Escolha uma senha diferente da atual.");
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  await prisma.$transaction(async tx => {
+    const updated = await tx.user.updateMany({
+      where: { id: userId, passwordHash: user.passwordHash }, data: { passwordHash },
+    });
+    if (!updated.count) throw new AppError("A senha mudou. Tente novamente.", 409);
+    await tx.authSession.deleteMany({ where: { userId, id: { not: id } } });
+    await tx.passkeyChallenge.deleteMany({ where: { sessionId: id } });
+  });
+  res.json({ changed: true });
 });
 
 router.patch("/auth/profile", requireAuthApi, async (req, res) => {

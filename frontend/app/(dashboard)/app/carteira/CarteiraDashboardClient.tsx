@@ -1,5 +1,6 @@
 'use client';
 
+import { sessionFetch } from "../../../../utils/sessionFetch";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useRouter } from 'next/navigation';
 import {
@@ -629,7 +630,7 @@ export default function CarteiraDashboardClient() {
 
     try {
       const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Sao_Paulo';
-      const response = await fetch(`/api/dashboard?period=${period}&metric=recebido&tz=${encodeURIComponent(timezone)}`, {
+      const response = await sessionFetch(`/api/dashboard?period=${period}&metric=recebido&tz=${encodeURIComponent(timezone)}`, {
         credentials: 'include',
         cache: 'no-store',
       });
@@ -1002,7 +1003,7 @@ export default function CarteiraDashboardClient() {
     setPaymentError('');
 
     try {
-      const response = await fetch('/api/payments', {
+      const response = await sessionFetch('/api/payments', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         credentials: 'include',

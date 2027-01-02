@@ -33,7 +33,7 @@ const registration = credential.extend({
   response: z.object({ clientDataJSON: encoded, attestationObject: encoded }),
 });
 const assertion = credential.extend({
-  response: z.object({ clientDataJSON: encoded, authenticatorData: encoded, signature: encoded, userHandle: encoded }),
+  response: z.object({ clientDataJSON: encoded, authenticatorData: encoded, signature: encoded, userHandle: encoded.optional() }),
 });
 
 router.use((req, res, next) => {
@@ -54,10 +54,10 @@ async function confirmPassword(req: Request) {
   return user;
 }
 
-async function begin(res: Response, challenge: string, sessionId: string | null) {
+async function begin(res: Response, challenge: string, sessionId: string | null, credentialId?: string) {
   await prisma.passkeyChallenge.deleteMany({ where: { expiresAt: { lte: new Date() } } });
   const record = await prisma.passkeyChallenge.create({
-    data: { challenge, sessionId, expiresAt: new Date(Date.now() + timeout) },
+    data: { challenge, sessionId, credentialId, expiresAt: new Date(Date.now() + timeout) },
   });
   res.cookie(cookie, record.id, { ...cookieOptions, maxAge: timeout });
 }
@@ -68,14 +68,15 @@ async function consume(req: Request, res: Response, sessionId: string | null) {
   const expired = new AppError("A solicitação expirou. Tente novamente.");
   if (typeof id !== "string") throw expired;
   // Only one request can consume a challenge. A null session is valid only for sign-in.
-  const [record] = await prisma.$queryRaw<Array<{ challenge: string }>>`
+  const [record] = await prisma.$queryRaw<Array<{ challenge: string; credentialId: string | null }>>`
     DELETE FROM "PasskeyChallenge"
     WHERE "id" = ${id} AND "sessionId" IS NOT DISTINCT FROM ${sessionId}
       AND "expiresAt" > ${new Date()}
-    RETURNING "challenge"
+    RETURNING "challenge", "credentialId"
   `;
   if (!record) throw expired;
   return {
+    requestedId: record.credentialId,
     expectedChallenge: record.challenge, expectedOrigin: origin,
     expectedRPID: rpID, requireUserVerification: true,
   };
@@ -129,20 +130,28 @@ router.post("/remove", requireAuthApi, managementLimit, async (req, res) => {
   res.json({ removed: true });
 });
 
-router.post("/login/options", createLoginRateLimiter(), async (_req, res) => {
-  const options = await generateAuthenticationOptions({ rpID, timeout, userVerification: "required" });
-  await begin(res, options.challenge, null);
+router.post("/login/options", createLoginRateLimiter(), async (req, res) => {
+  // Do not reveal whether a supplied ID exists. Validate ownership at verification.
+  const id = credentialId.optional().parse(req.body?.credentialId);
+  const options = await generateAuthenticationOptions({
+    rpID, timeout, userVerification: "required",
+    allowCredentials: id ? [{ id, transports: ["internal"] }] : undefined,
+  });
+  await begin(res, options.challenge, null, id);
   res.json(options);
 });
 
 router.post("/login/verify", async (req, res) => {
-  const expected = await consume(req, res, null);
+  const { requestedId, ...expected } = await consume(req, res, null);
   const response = assertion.parse(req.body);
+  const invalid = new AppError("Chave inválida ou removida. Entre com sua senha.", 401);
+  // With allowCredentials the authenticator can omit userHandle. An unscoped
+  // sign-in still requires it, and a supplied handle must always match.
+  if (requestedId ? response.id !== requestedId : !response.response.userHandle) throw invalid;
   const key = await prisma.passkey.findUnique({
     where: { id: response.id }, include: { user: { select: { passkeyHandle: true } } },
   });
-  const invalid = new AppError("Chave inválida ou removida. Entre com sua senha.", 401);
-  if (!key || response.response.userHandle !== Buffer.from(key.user.passkeyHandle).toString("base64url")) {
+  if (!key || (response.response.userHandle && response.response.userHandle !== Buffer.from(key.user.passkeyHandle).toString("base64url"))) {
     throw invalid;
   }
   const result = await verifyAuthenticationResponse({
@@ -155,7 +164,7 @@ router.post("/login/verify", async (req, res) => {
     data: { counter: result.authenticationInfo.newCounter, lastUsedAt: new Date() },
   });
   if (!updated.count) throw invalid;
-  await issueSession(res, key.userId);
+  await issueSession(req, res, key.userId);
   res.json({ authenticated: true });
 });
 

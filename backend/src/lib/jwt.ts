@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import jwt, { type SignOptions } from "jsonwebtoken";
 import { env } from "../config/env";
 import { prisma } from "./prisma";
@@ -16,10 +16,16 @@ export function idleDeadline(now: Date, expiresAt: Date) {
   return new Date(Math.min(now.getTime() + env.SESSION_IDLE_MINUTES * 60_000, expiresAt.getTime()));
 }
 
-export async function createSession(userId: number) {
+// A mobile session needs both the HTTP-only cookie and the current app instance.
+// Only the digest is included in the signed cookie.
+function instanceDigest(instance?: string) {
+  return instance ? createHash("sha256").update(instance).digest("base64url") : undefined;
+}
+
+export async function createSession(userId: number, instance?: string) {
   const id = randomUUID();
   const now = new Date();
-  const token = jwt.sign({ sid: id }, env.JWT_SECRET, {
+  const token = jwt.sign({ sid: id, instance: instanceDigest(instance) }, env.JWT_SECRET, {
     expiresIn: env.JWT_EXPIRES_IN as SignOptions["expiresIn"],
   });
   // Older deployments can still specify 7d. The database always enforces the shorter limit.
@@ -32,11 +38,12 @@ export async function createSession(userId: number) {
   return { token, expiresAt };
 }
 
-export function sessionId(token: unknown): string | null {
+export function sessionId(token: unknown, instance?: string): string | null {
   if (typeof token !== "string") return null;
   try {
     const payload = jwt.verify(token, env.JWT_SECRET, { algorithms: ["HS256"], maxAge: "8h" });
-    return typeof payload !== "string" && typeof payload.sid === "string" ? payload.sid : null;
+    if (typeof payload === "string" || payload.instance !== instanceDigest(instance)) return null;
+    return typeof payload.sid === "string" ? payload.sid : null;
   } catch {
     return null;
   }

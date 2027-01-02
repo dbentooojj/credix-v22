@@ -1,11 +1,10 @@
 import type { NextFunction, Request, Response } from "express";
-import { env } from "../config/env";
-import { sessionId } from "../lib/jwt";
+import { requestSessionId } from "../lib/session-cookie";
 import { prisma } from "../lib/prisma";
 
 export async function requireAuthApi(req: Request, res: Response, next: NextFunction) {
   res.set("Cache-Control", "no-store");
-  const id = sessionId(req.cookies?.[env.COOKIE_NAME]);
+  const id = requestSessionId(req);
   if (!id) return res.status(401).json({ message: "Nao autenticado" });
 
   // Reading data, including background fetches, never extends a session.

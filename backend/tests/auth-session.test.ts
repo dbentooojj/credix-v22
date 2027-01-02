@@ -147,6 +147,23 @@ test("passkeys require the correct origin, session, password and a fresh single-
   const key = await prisma.passkey.create({
     data: { id: "test-key", userId: a.user.id, name: "Celular", publicKey: new Uint8Array([1]), counter: 0 },
   });
+  const scoped = await post(login, "", { credentialId: key.id });
+  const scopedOptions = await scoped.json();
+  assert.equal(scopedOptions.userVerification, "required");
+  assert.deepEqual(scopedOptions.allowCredentials, [{ id: key.id, type: "public-key", transports: ["internal"] }]);
+  assert.equal((await prisma.passkeyChallenge.findFirstOrThrow({
+    where: { challenge: scopedOptions.challenge },
+  })).credentialId, key.id);
+  const assertion = {
+    id: "other-key", rawId: "other-key", type: "public-key",
+    response: { authenticatorData: "AQ", clientDataJSON: "AQ", signature: "AQ" },
+  };
+  const verify = "/passkeys/login/verify";
+  assert.equal((await post(verify, getCookie(scoped), assertion)).status, 401);
+  assert.match((await (await post(verify, getCookie(scoped), assertion)).json()).message, /expirou/);
+  assert.equal((await post(login, "", { credentialId: "invalid key" })).status, 400);
+  const unnamed = await post(login);
+  assert.equal((await post(verify, getCookie(unnamed), { ...assertion, id: key.id, rawId: key.id })).status, 401);
   const list = (cookie: string) => fetch(base + "/passkeys", { headers: { cookie } }).then(res => res.json());
   assert.deepEqual(await list(b.cookie), []);
   assert.deepEqual(Object.keys((await list(a.cookie))[0]).sort(), ["createdAt", "id", "lastUsedAt", "name"]);
@@ -155,4 +172,48 @@ test("passkeys require the correct origin, session, password and a fresh single-
   assert.equal((await remove(a.cookie, "wrong")).status, 403);
   assert.equal((await remove(a.cookie)).status, 200);
   assert.deepEqual(await list(a.cookie), []);
+});
+
+test("mobile sign-in is bound to one instance and changing a password revokes other sessions", async t => {
+  const { authRoutes } = require("../src/routes/auth.routes");
+  const { errorHandler } = require("../src/middleware/error-handler");
+  const { prisma } = require("../src/lib/prisma") as typeof import("../src/lib/prisma");
+  const app = express();
+  app.use(express.json(), cookieParser(), authRoutes, errorHandler);
+  const server = app.listen(0, "127.0.0.1");
+  t.after(async () => { server.close(); await prisma.$disconnect(); });
+  await once(server, "listening");
+  const addr = server.address();
+  assert.ok(addr && typeof addr === "object");
+  const base = "http://127.0.0.1:" + addr.port + "/auth";
+  const email = "phone@test.invalid";
+  const password = "original password";
+  const next = "replacement password";
+  await prisma.user.create({ data: { name: "Phone", email, passwordHash: await bcrypt.hash(password, 4) } });
+  const instance = { "X-Credix-Instance": "a".repeat(64) };
+  const json = { "Content-Type": "application/json" };
+  const login = (value: string, headers = {}) => fetch(base + "/login", {
+    method: "POST", headers: { ...json, ...headers }, body: JSON.stringify({ email, password: value }),
+  });
+  const cookieOf = (res: Response) => res.headers.get("set-cookie")!.split(";")[0];
+  const desktop = cookieOf(await login(password));
+  const cookie = cookieOf(await login(password, instance));
+  const check = (cookie: string, headers = {}) => fetch(base + "/me", { headers: { cookie, ...headers } });
+  assert.equal((await check(cookie)).status, 401);
+  assert.equal((await check(cookie, { "X-Credix-Instance": "b".repeat(64) })).status, 401);
+  assert.equal((await check(cookie, instance)).status, 200);
+  assert.equal((await check(desktop)).status, 200);
+  const change = (currentPassword: string, newPassword: string) => fetch(base + "/password", {
+    method: "PATCH", headers: { ...json, ...instance, cookie }, body: JSON.stringify({ currentPassword, newPassword }),
+  });
+  assert.equal((await change("wrong", next)).status, 403);
+  assert.equal((await change(password, "short")).status, 400);
+  assert.equal((await change(password, "á".repeat(37))).status, 400);
+  assert.equal((await change(password, password)).status, 400);
+  assert.equal((await check(desktop)).status, 200);
+  assert.equal((await change(password, next)).status, 200);
+  assert.equal((await check(desktop)).status, 401);
+  assert.equal((await check(cookie, instance)).status, 200);
+  assert.equal((await login(password)).status, 401);
+  assert.equal((await login(next)).status, 200);
 });

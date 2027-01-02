@@ -1,5 +1,6 @@
 "use client";
 
+import { sessionFetch } from "../../utils/sessionFetch";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Archive, ArrowDownLeft, ArrowLeftRight, ArrowUpRight, CalendarDays, ChevronDown, ChevronLeft, ChevronRight, ChevronsDownUp, ChevronsUpDown, FileDown, SlidersHorizontal, Trash2, Wallet, WalletCards } from "lucide-react";
@@ -136,7 +137,7 @@ export function FinancialAccountsPanel({ onMovementsChanged, masked = false }: {
   const activeAccounts = accounts.filter((account) => !account.archived);
   const archivedAccounts = accounts.filter((account) => account.archived);
   const send = async (url: string, method: string, body: object) => {
-    const response = await fetch(url, { method, credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+    const response = await sessionFetch(url, { method, credentials: "include", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const result = await response.json().catch(() => null);
     if (!response.ok) throw new Error(result?.message || "Não foi possível concluir a operação.");
     return result;
@@ -413,7 +414,7 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
       if (type) params.set("type", type);
       if (category.trim()) params.set("category", category.trim());
       if (search) params.set("search", search);
-      const response = await fetch(`/api/finance/transactions/export.pdf?${params}`, { credentials: "include" });
+      const response = await sessionFetch(`/api/finance/transactions/export.pdf?${params}`, { credentials: "include" });
       if (!response.ok) {
         const result = await response.json().catch(() => null);
         throw new Error(result?.message || "Não foi possível gerar o PDF.");
@@ -460,7 +461,7 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
       }
 
       try {
-        const response = await fetch(`/api/finance/transactions?${params}`, {
+        const response = await sessionFetch(`/api/finance/transactions?${params}`, {
           credentials: "include",
           signal: controller.signal,
         });
