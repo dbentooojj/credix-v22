@@ -4,9 +4,9 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ChevronDown, Fingerprint, KeyRound, LogOut, Menu, X } from "lucide-react";
 import { platformAuthenticatorIsAvailable } from "@simplewebauthn/browser";
-import { isPhone, sessionFetch } from "../../utils/sessionFetch";
-import { dismissOffer, shouldOfferBiometrics } from "../../utils/rememberedAccount";
-import { supportsPasskeys } from "../../utils/passkeys";
+import { clearInstance, isPhone, sessionFetch } from "../../utils/sessionFetch";
+import { rememberedAccount, takeBiometricsOffer } from "../../utils/rememberedAccount";
+import { listPasskeys, supportsPasskeys } from "../../utils/passkeys";
 import { BrandWordmark } from "./BrandWordmark";
 import { BiometricsModal } from "./BiometricsModal";
 import { ChangePasswordModal } from "./ChangePasswordModal";
@@ -49,10 +49,14 @@ export function Header({ user, isOpen, onMenuClick }: { user: User; isOpen?: boo
       if (isPhone()) setDialog("biometrics");
       return;
     }
-    if (!shouldOfferBiometrics(user) || !supportsPasskeys()) return;
+    if (!isPhone() || !supportsPasskeys()) return;
     let active = true;
-    void platformAuthenticatorIsAvailable().then(available => {
-      if (active && available) setDialog(current => current ?? "offer");
+    void platformAuthenticatorIsAvailable().then(async available => {
+      if (!active || !takeBiometricsOffer(user.sub) || !available) return;
+      const saved = rememberedAccount();
+      // A remembered key may have been removed from another device.
+      if (saved?.email === user.email && (await listPasskeys()).some(key => key.id === saved.credentialId)) return;
+      if (active) setDialog(current => current ?? "offer");
     }).catch(() => {});
     return () => { active = false; };
   }, [user.sub, user.email]);
@@ -64,7 +68,6 @@ export function Header({ user, isOpen, onMenuClick }: { user: User; isOpen?: boo
   }
 
   function close() {
-    if (dialog === "offer") dismissOffer(user.sub);
     setDialog(null);
   }
 
@@ -76,6 +79,7 @@ export function Header({ user, isOpen, onMenuClick }: { user: User; isOpen?: boo
       window.alert("Não foi possível confirmar a saída. Verifique sua conexão e tente novamente.");
       return;
     }
+    clearInstance();
     try {
       localStorage.setItem("credix:force-logout-at", String(Date.now()));
     } catch {

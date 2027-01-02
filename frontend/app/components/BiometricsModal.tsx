@@ -6,7 +6,7 @@ import { platformAuthenticatorIsAvailable } from "@simplewebauthn/browser";
 import { ModalBase, ModalBtnGhost, ModalBtnPrimary, ModalField, modalInputClass } from "./ModalBase";
 import { useToast } from "./ToastProvider";
 import type { User } from "./useSession";
-import { dismissOffer, forgetAccount, rememberAccount, rememberedAccount } from "../../utils/rememberedAccount";
+import { forgetAccount, rememberAccount, rememberedAccount } from "../../utils/rememberedAccount";
 import {
   isPasskeyDismissed, listPasskeys, loginWithPasskey, passkeyMessage, PasskeyReauthRequired,
   registerPasskey, removePasskey, supportsPasskeys, type Passkey,
@@ -74,7 +74,6 @@ export function BiometricsModal({ user, offer, onClose }: { user: User; offer: b
       setError("A chave está cadastrada, mas o navegador não permitiu lembrar a conta.");
       return;
     }
-    dismissOffer(user.sub);
     toast.success("Biometria ativada neste celular.");
     onClose();
   }
@@ -82,7 +81,6 @@ export function BiometricsModal({ user, offer, onClose }: { user: User; offer: b
   function forget() {
     if (!forgetAccount()) return setError("Não foi possível esquecer a conta neste navegador.");
     setSavedId(undefined);
-    dismissOffer(user.sub);
     toast.success("Conta esquecida neste celular. A chave continua cadastrada.");
   }
 
@@ -145,7 +143,8 @@ export function BiometricsModal({ user, offer, onClose }: { user: User; offer: b
   return (
     <>
       <ModalBase open={!action} onClose={() => { if (!busy) onClose(); }} icon={Fingerprint}
-        title={offer ? "Ativar biometria?" : "Biometria"}>
+        title={offer ? "Ativar biometria?" : "Biometria"}
+        subtitle={offer ? "Use a digital, o rosto ou o bloqueio de tela deste celular para entrar sem digitar a senha do Credix." : undefined}>
         {loading ? <p role="status">Carregando chaves…</p> : failed ? (
           <p className="text-rose-700" role="alert">Não foi possível carregar as chaves. Tente novamente.</p>
         ) : (

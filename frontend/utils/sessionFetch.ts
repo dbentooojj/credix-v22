@@ -4,11 +4,43 @@ export function isPhone() {
   return userAgentData?.mobile ?? /iPhone|iPod|Android.*Mobile/i.test(userAgent);
 }
 
-// The server binds mobile cookies to this document. Never persist the instance
-// in browser storage, since the browser can restore tabs after a cold start.
+// The server requires this random value alongside the HTTP-only mobile cookie.
 let instance: string | undefined;
 let hiddenAt: number | undefined;
 const gracePeriod = 30_000;
+const reloadKey = "credix:mobile-reload";
+
+export function clearInstance() {
+  instance = undefined;
+  hiddenAt = undefined;
+  try { sessionStorage.removeItem(reloadKey); } catch { /* Storage may be disabled. */ }
+}
+
+// Hand off only when unloading. A backgrounded tab keeps its binding in memory.
+export function saveInstanceForReload() {
+  expireIfHidden();
+  if (!instance || hiddenAt === undefined) return;
+  try {
+    sessionStorage.setItem(reloadKey, JSON.stringify({ instance, hiddenAt, path: location.pathname }));
+  } catch { /* Without tab storage a reload requires signing in again. */ }
+}
+
+export function restoreInstanceForReload() {
+  if (!isPhone()) return;
+  try {
+    const raw = sessionStorage.getItem(reloadKey);
+    sessionStorage.removeItem(reloadKey);
+    if (!raw || instance) return;
+    const navigation = performance.getEntriesByType("navigation")[0] as PerformanceNavigationTiming | undefined;
+    if (navigation?.type !== "reload") return;
+    const saved = JSON.parse(raw);
+    if (saved?.path !== location.pathname || !Number.isSafeInteger(saved.hiddenAt) ||
+        typeof saved.instance !== "string" || !/^[a-f0-9]{64}$/.test(saved.instance)) return;
+    hiddenAt = saved.hiddenAt;
+    instance = saved.instance;
+    expireIfHidden();
+  } catch { /* Never trust malformed or inaccessible tab storage. */ }
+}
 
 export function suspendInstance() {
   hiddenAt ??= Date.now();

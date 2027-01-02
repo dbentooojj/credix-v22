@@ -708,11 +708,12 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
         {!loadingMovements && movementsError ? <p role="alert" className="py-6 text-center text-sm text-rose-600">{movementsError}</p> : null}
         {!loadingMovements && !movementsError && movementsByDate.length === 0 ? <p className="py-6 text-center text-sm text-slate-500">Nenhum movimento encontrado.</p> : null}
       </div>
-      {!movementsError && totalMovements > 0 ? <nav aria-label="Paginação do extrato" className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-slate-200 pt-4">
-        <p className="text-sm text-slate-500">
-          Mostrando {pageOffset + 1}–{pageOffset + movements.length} de {totalMovements}
+      {!movementsError && totalMovements > 0 ? <nav aria-label="Paginação do extrato" className="mt-5 flex items-center justify-between gap-1.5 border-t border-slate-200 pt-4 text-sm md:gap-3">
+        <p className="text-slate-500">
+          <span className={totalMovements >= 100 ? "max-sm:sr-only" : "max-[359px]:sr-only"}>Mostrando </span>
+          {pageOffset + 1}–{pageOffset + movements.length} de {totalMovements}
         </p>
-        <div className="flex items-center justify-end gap-3">
+        <div className="flex shrink-0 items-center gap-1 md:gap-3">
           <button
             type="button"
             aria-label="Página anterior"
@@ -722,8 +723,9 @@ export function FinancialStatementPanel({ compact = false, masked = false }: { c
           >
             <ChevronLeft aria-hidden="true" className="h-5 w-5" />
           </button>
-          <span aria-live="polite" className="whitespace-nowrap text-sm font-medium text-slate-600">
-            Página <span className="font-semibold text-slate-800">{page}</span> de {totalPages}
+          <span aria-live="polite" className="whitespace-nowrap font-medium text-slate-600">
+            <span className="max-[374px]:sr-only">Página </span>
+            <span className="font-semibold text-slate-800">{page}</span> de {totalPages}
           </span>
           <button
             type="button"

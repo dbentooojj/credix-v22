@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronRight, Eye, EyeOff, LoaderCircle, Lock, Mail } from "lucide-react";
 import { BrandWordmark } from "../components/BrandWordmark";
 import { isPhone, sessionFetch } from "../../utils/sessionFetch";
-import { rememberedAccount, type RememberedAccount } from "../../utils/rememberedAccount";
+import { offerBiometricsAfterPassword, rememberedAccount, type RememberedAccount } from "../../utils/rememberedAccount";
 import { isPasskeyDismissed, loginWithPasskey, passkeyMessage, supportsPasskeys } from "../../utils/passkeys";
 
 export default function LoginPage() {
@@ -106,6 +106,7 @@ export default function LoginPage() {
         throw new Error(payload?.message || "E-mail ou senha inválidos.");
       }
 
+      if (isPhone()) offerBiometricsAfterPassword(payload.user.id);
       setPassword("");
       enter();
     } catch (error: unknown) {

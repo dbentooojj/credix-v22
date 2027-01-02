@@ -2,7 +2,8 @@ import { isPhone } from "./sessionFetch";
 
 export type RememberedAccount = { firstName: string; email: string; credentialId: string };
 const storageKey = "credix:remembered-account";
-const promptKey = (id: string) => "credix:biometrics-offered:" + id;
+// "Agora não" skips just this sign-in. A reload or passkey login has no pending offer.
+let pendingOfferFor: string | undefined;
 
 // These are sign-in hints only. Access always requires a verified assertion or password.
 export function rememberedAccount(): RememberedAccount | null {
@@ -34,14 +35,12 @@ export function forgetAccount() {
   }
 }
 
-export function shouldOfferBiometrics(user: { email: string; sub: string }) {
-  try {
-    return isPhone() && rememberedAccount()?.email !== user.email && !localStorage.getItem(promptKey(user.sub));
-  } catch {
-    return false;
-  }
+export function offerBiometricsAfterPassword(userId: number) {
+  pendingOfferFor = String(userId);
 }
 
-export function dismissOffer(id: string) {
-  try { localStorage.setItem(promptKey(id), "1"); } catch { /* Optional preference. */ }
+export function takeBiometricsOffer(userId: string) {
+  const pending = pendingOfferFor === userId;
+  pendingOfferFor = undefined;
+  return pending;
 }

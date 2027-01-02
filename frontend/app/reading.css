@@ -355,7 +355,7 @@
   .statement-result { flex-direction: column; align-items: stretch; }
   .statement-result strong { margin-left: auto; }
   .statement-result > span:last-child { text-align: center; }
-  .statement-history nav { flex-direction: column; }
+  .reading-theme .statement-history nav { font-size: clamp(.75rem, 3.5vw, 1rem); }
   .statement-periods {
     display: grid;
     grid-template-columns: 1fr 1fr 1.5fr;

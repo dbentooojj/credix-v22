@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
-import { resumeInstance, sessionFetch, suspendInstance } from "../../utils/sessionFetch";
+import {
+  clearInstance, restoreInstanceForReload, resumeInstance, saveInstanceForReload, sessionFetch, suspendInstance,
+} from "../../utils/sessionFetch";
 
 export type User = { sub: string; name: string; email: string };
 type Session = { user: User; idleExpiresAt: string; expiresAt: string; now: string };
@@ -19,6 +21,7 @@ export function useSession() {
 
     function leave() {
       ++request;
+      clearInstance();
       setUser(null);
       setLocked(true);
       window.location.replace("/login");
@@ -94,6 +97,11 @@ export function useSession() {
       setLocked(true);
     }
 
+    function pageHide(event: PageTransitionEvent) {
+      suspend();
+      if (!event.persisted) saveInstanceForReload();
+    }
+
     function visibility() {
       if (document.hidden) suspend();
       else if (!resumeInstance()) leave();
@@ -111,9 +119,10 @@ export function useSession() {
     const events = ["pointerdown", "keydown", "wheel", "touchmove", "input"];
     for (const event of events) window.addEventListener(event, onActivity, { passive: true });
     window.addEventListener("storage", otherTab);
-    window.addEventListener("pagehide", suspend);
+    window.addEventListener("pagehide", pageHide);
     window.addEventListener("pageshow", restore);
     document.addEventListener("visibilitychange", visibility);
+    restoreInstanceForReload();
     visibility();
 
     return () => {
@@ -122,7 +131,7 @@ export function useSession() {
       window.clearTimeout(activityTimer);
       for (const event of events) window.removeEventListener(event, onActivity);
       window.removeEventListener("storage", otherTab);
-      window.removeEventListener("pagehide", suspend);
+      window.removeEventListener("pagehide", pageHide);
       window.removeEventListener("pageshow", restore);
       document.removeEventListener("visibilitychange", visibility);
     };
